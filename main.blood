@@ -174,6 +174,16 @@ pub struct Game {
     pub fb_prev_hit_t: f64 = 0.0
     pub fb_prev_hurt_t: f64 = 0.0
     pub fb_prev_rain_t: f64 = 0.0
+    // --- river current: the water carries the droplet to the sea ---
+    // cur_x/cur_y = current velocity (m/s) at the droplet this frame,
+    // cur_speed its magnitude, cur_strength 0..1 (0 bank, 1 mid-channel
+    // rapids), cur_in_water true while riding the flow (not airborne,
+    // not standing on a log bridge). Scene indices 92-95.
+    pub cur_x: f64 = 0.0
+    pub cur_y: f64 = 0.0
+    pub cur_speed: f64 = 0.0
+    pub cur_strength: f64 = 0.0
+    pub cur_in_water: bool = false
 }
 
 // RGBA8888 packed for little-endian u32 stores: A<<24 | B<<16 | G<<8 | R.
@@ -449,6 +459,11 @@ priv fn reset_game(mut g: Game) {
     g.fb_prev_hit_t = 0.0
     g.fb_prev_hurt_t = 0.0
     g.fb_prev_rain_t = 0.0
+    g.cur_x = 0.0
+    g.cur_y = 0.0
+    g.cur_speed = 0.0
+    g.cur_strength = 0.0
+    g.cur_in_water = false
     g.screen_w = sw
     g.screen_h = sh
 }
@@ -546,6 +561,7 @@ pub fn step(mut g: Game, dt_ms: u32) {
     step_race_countdown(mut g, dt)
     step_weather(mut g, dt)
     step_challenge(mut g, dt)
+    step_current(mut g, dt)
     // Fluid movement: velocity chases the joystick target with smooth
     // acceleration and a watery glide on release / direction change.
     let target_vx: f64 = 0.0
@@ -563,11 +579,28 @@ pub fn step(mut g: Game, dt_ms: u32) {
             let speed = 4.6 * clamped * (0.35 + 0.65 * clamped) * g.surface_factor * power_speed_factor(g)
             target_vx = (forward_x(g) * -ny + right_x(g) * nx) * speed
             target_vy = (forward_y(g) * -ny + right_y(g) * nx) * speed
+            if g.cur_in_water && g.cur_speed > 0.05 {
+                // Riding the current: the stick steers across the flow
+                // at nearly full authority, but only paddles along it
+                // (boost downstream / fight upstream at 45%), so the
+                // river -- not the stick -- sets the downstream speed.
+                let ux = g.cur_x / g.cur_speed
+                let uy = g.cur_y / g.cur_speed
+                let along = target_vx * ux + target_vy * uy
+                let perp_x = target_vx - along * ux
+                let perp_y = target_vy - along * uy
+                target_vx = perp_x * 0.92 + along * 0.45 * ux
+                target_vy = perp_y * 0.92 + along * 0.45 * uy
+            }
         }
     }
     if g.state == 1 {
         target_vx += g.wind_x + g.dust_push_x
         target_vy += g.wind_y + g.dust_push_y
+        // The river carries the droplet by itself: with no stick at
+        // all the target velocity IS the current, downstream to the sea.
+        target_vx += g.cur_x
+        target_vy += g.cur_y
     }
     let prev_vx = g.vel_x
     let prev_vy = g.vel_y
@@ -575,6 +608,7 @@ pub fn step(mut g: Game, dt_ms: u32) {
     let cur_speed = std.f64.sqrt(g.vel_x * g.vel_x + g.vel_y * g.vel_y)
     // Faster to start flowing than to stop: momentum carries the droplet.
     let lambda = (if target_speed > cur_speed { 5.2 } else { 3.4 }) * g.chal_lambda
+        * (1.0 + 0.55 * g.cur_strength)
     let kk = dt * lambda / (1.0 + dt * lambda)
     g.vel_x += (target_vx - g.vel_x) * kk
     g.vel_y += (target_vy - g.vel_y) * kk
@@ -582,7 +616,11 @@ pub fn step(mut g: Game, dt_ms: u32) {
         g.vel_x += g.slide_x * dt
         g.vel_y += g.slide_y * dt
         let sp = std.f64.sqrt(g.vel_x * g.vel_x + g.vel_y * g.vel_y)
-        let cap = if g.pad_t > 0.0 { 7.2 } else { 6.6 }
+        let cap: f64 = if g.pad_t > 0.0 { 7.2 } else { 6.6 }
+        if g.cur_in_water && cap < 8.0 {
+            // Rapids + paddle boost is the fastest line in the game.
+            cap = 8.0
+        }
         if sp > cap {
             g.vel_x = g.vel_x * cap / sp
             g.vel_y = g.vel_y * cap / sp
@@ -980,6 +1018,10 @@ priv fn scene_write(g: Game, mut out: [f32]) -> u32 {
     out[89] = g.zone_score_4.to_f64().to_f32()
     out[90] = g.combo_best.to_f64().to_f32()
     out[91] = g.power_mask.to_f64().to_f32()
+    out[92] = g.cur_x.to_f32()
+    out[93] = g.cur_y.to_f32()
+    out[94] = g.cur_strength.to_f32()
+    out[95] = if g.cur_in_water { 1.0f32 } else { 0.0f32 }
     128u32
 }
 
@@ -1013,6 +1055,11 @@ pub fn game_teleport(handle: u64, x: i32, y: i32, state: u32) {
     g.wob_v = 0.0
     g.lean = 0.0
     g.lean_v = 0.0
+    g.cur_x = 0.0
+    g.cur_y = 0.0
+    g.cur_speed = 0.0
+    g.cur_strength = 0.0
+    g.cur_in_water = false
     g.moisture = 100.0
     g.state = state.to_i64()
     g.state_t = 0.0
@@ -2931,7 +2978,7 @@ priv fn step_moisture(mut g: Game, dt: f64) {
         }
     }
     g.shade = shade
-    let in_water = zone == 5 || g.ground_kind == 5 || g.ground_kind == 7 || river_dist < 1.8
+    let in_water = zone == 5 || g.ground_kind == 5 || g.ground_kind == 7 || river_dist < 1.8 || g.cur_in_water
     if in_water {
         g.moisture += 6.0 * dt
     } else if g.shield_t <= 0.0 {
@@ -11213,6 +11260,122 @@ priv fn step_challenge(mut g: Game, dt: f64) {
 }
 
 
+// ================= river current =================
+// Fall in the water and the river takes you: the current carries the
+// droplet downstream along the channel toward the sea by itself. The
+// stick steers across the flow and paddles along it; jump to leave the
+// water for a bank (airborne = no current). Calm pools at the puddle
+// checkpoints run slow, narrow hills rapids run fast, and the beach
+// mouth accelerates into the sea glide. Riding the current is the
+// fast race line -- but it steers you at whirlpools, rocks and the
+// dew line, so hands-off is not free.
+
+priv fn cur_smooth(t: f64) -> f64 {
+    let c = std.f64.clamp(t, 0.0, 1.0)
+    c * c * (3.0 - 2.0 * c)
+}
+
+// dx/dy of the river centreline (derivative of river_x).
+priv fn cur_river_dx(y: f64) -> f64 {
+    0.324 * std.f64.cos(y * 0.018) + 0.07 * std.f64.cos(y * 0.007 + 1.7)
+}
+
+// Water half-width at y: the channel narrows and widens as it runs.
+priv fn cur_half_width(y: f64) -> f64 {
+    2.7 + 0.7 * std.f64.sin(y * 0.045 + 0.8)
+}
+
+// Mid-channel current speed (m/s) at y before the cross-channel
+// profile: gentle on the plain, quickening zone by zone, fastest in
+// the hills rapids, easing on the beach then surging into the sea.
+// Pools and riffles alternate along the run; narrow water runs faster
+// (same flow through a smaller gap), wide water lazes.
+priv fn cur_base_speed(y: f64) -> f64 {
+    let zone = zone_at(y)
+    let base = if zone == 0 {
+        2.3
+    } else if zone == 1 {
+        2.7
+    } else if zone == 2 {
+        3.1
+    } else if zone == 3 {
+        4.3
+    } else if zone == 4 {
+        3.6
+    } else {
+        3.4
+    }
+    let riffle = 0.55 * std.f64.sin(y * 0.09 + 1.3)
+    let narrow = 2.7 / cur_half_width(y)
+    let mouth = 1.1 * cur_smooth((-330.0 - y) / 16.0)
+    std.f64.clamp((base + riffle) * narrow + mouth, 1.5, 5.4)
+}
+
+// Current at (x, y): (vx, vy, strength 0..1). Zero on the banks,
+// full in the deep core, feathered through the shallows at the edge
+// so stepping in feels like the water grabbing you, not a teleport.
+// Puddle checkpoint pools are calm water: the flow slackens there so
+// respawning never shoves you straight back into trouble.
+priv fn current_at(x: f64, y: f64) -> (f64, f64, f64) {
+    if y > 8.0 || y < -360.0 {
+        return (0.0, 0.0, 0.0)
+    }
+    let d = std.f64.abs(x - river_x(y))
+    let half = cur_half_width(y)
+    if d > half + 0.9 {
+        return (0.0, 0.0, 0.0)
+    }
+    let profile = cur_smooth((half + 0.9 - d) / (half * 0.5 + 0.9))
+    let speed = cur_base_speed(y) * profile
+    let calm: f64 = 1.0
+    for k in 0i64..5 {
+        let (px_w, py_w) = puddle_pos(k)
+        let dx = x - px_w
+        let dy = y - py_w
+        let d2 = dx * dx + dy * dy
+        if d2 < 25.0 {
+            let pool = 0.45 + 0.55 * cur_smooth((std.f64.sqrt(d2) - 1.5) / 3.5)
+            if pool < calm {
+                calm = pool
+            }
+        }
+    }
+    // Downstream follows the bend: dy = -1, dx = -dx/dy.
+    let dxdy = cur_river_dx(y)
+    let inv = 1.0 / std.f64.sqrt(dxdy * dxdy + 1.0)
+    let v = speed * calm
+    (-dxdy * inv * v, -inv * v, std.f64.clamp(v / 5.4, 0.0, 1.0))
+}
+
+// Per-frame current state. Call after step_challenge (needs the log
+// bridge state) and before the movement target is built. Airborne
+// droplets and log-bridge walkers are not carried; landing in the
+// river splashes and the flow takes over from that frame.
+priv fn step_current(mut g: Game, dt: f64) {
+    let was_in = g.cur_in_water
+    if g.state != 1 || g.race_phase == 0 || g.jump_z > 0.12
+        || (g.chal_on_log && g.jump_z <= 0.12) {
+        g.cur_x = 0.0
+        g.cur_y = 0.0
+        g.cur_speed = 0.0
+        g.cur_strength = 0.0
+        g.cur_in_water = false
+        return
+    }
+    let (vx, vy, strength) = current_at(g.x, g.y)
+    g.cur_x = vx
+    g.cur_y = vy
+    g.cur_speed = std.f64.sqrt(vx * vx + vy * vy)
+    g.cur_strength = strength
+    g.cur_in_water = g.cur_speed > 0.35
+    if g.cur_in_water && !was_in && dt > 0.0 {
+        // Splash on entry: the water catches the droplet.
+        g.splash_t = std.num.max(g.splash_t, 0.7)
+        g.wob_v = g.wob_v - 1.1
+        g.moisture = std.num.min(100.0, g.moisture + 3.0)
+    }
+}
+
 // ================= race expansion 06-combos.md =================
 // ================= race 06: collectibles & combos =================
 // Combo chain over dew + golden dew. Multiplier = min(combo, 8); the
@@ -14756,3 +14919,107 @@ test "feedback split sentinel, medal, danger cooldown, rain relief" {
     assert full.fb_popup_id == 0
 }
 
+
+test "current runs downstream in the river and is zero on land" {
+    // Mid-channel forest: flow points north (toward the sea, -y).
+    let (vx, vy, strength) = current_at(river_x(-180.0), -180.0)
+    assert vy < -1.5
+    assert strength > 0.25 && strength <= 1.0
+    assert std.f64.abs(vx) < std.f64.abs(vy)
+    // Far bank: no current at all.
+    let (lx, ly, ls) = current_at(river_x(-180.0) + 20.0, -180.0)
+    assert lx == 0.0 && ly == 0.0 && ls == 0.0
+    // Edge shallows are slower than the deep core.
+    let (_ex, ey, _es) = current_at(river_x(-180.0) + 3.2, -180.0)
+    assert std.f64.abs(ey) < std.f64.abs(vy)
+    // Hills rapids outrun the calm plain; puddle pools slacken.
+    let (_hx, hy, _hs) = current_at(river_x(-260.0), -260.0)
+    let (_px, py2, _ps) = current_at(river_x(-30.0), -30.0)
+    assert std.f64.abs(hy) > std.f64.abs(py2) + 0.8
+    let (pool_x, pool_y) = puddle_pos(2)
+    let (_qx, qy, _qs) = current_at(pool_x, pool_y)
+    let (_rx, ry, _rs) = current_at(river_x(-190.0), -190.0)
+    assert std.f64.abs(qy) < std.f64.abs(ry)
+    // The beach mouth surges toward the sea.
+    let (_mx, my, _ms) = current_at(river_x(-346.0), -346.0)
+    assert my < -2.5
+}
+
+test "droplet in water moves by itself, no stick needed" {
+    let g = Game { screen_w: 1080.0, screen_h: 2400.0, state: 1, moisture: 50.0 }
+    g.x = river_x(-180.0)
+    g.y = -180.0
+    let start_y = g.y
+    for _i in 0i64..120 {
+        step(mut g, 16)
+    }
+    // ~2 s hands-off: carried well downstream and refilled.
+    assert g.cur_in_water
+    assert g.y < start_y - 3.5
+    assert g.vel_y < -1.5
+    assert g.moisture > 55.0
+    assert g.splash_t >= 0.0
+}
+
+test "no current on land, steering and paddling work in water" {
+    // On the bank with no stick the droplet stays put.
+    let land = Game { screen_w: 1080.0, screen_h: 2400.0, state: 1 }
+    land.x = river_x(-180.0) + 18.0
+    land.y = -180.0
+    for _i in 0i64..60 {
+        step(mut land, 16)
+    }
+    assert !land.cur_in_water && land.cur_speed == 0.0
+    assert std.f64.abs(land.y + 180.0) < 0.5
+    // Steering: full stick east in the river moves the droplet east
+    // of the hands-off line while the current still carries it north.
+    let drift = Game { screen_w: 1080.0, screen_h: 2400.0, state: 1 }
+    drift.x = river_x(-180.0)
+    drift.y = -180.0
+    let steer = Game { screen_w: 1080.0, screen_h: 2400.0, state: 1 }
+    steer.x = river_x(-180.0)
+    steer.y = -180.0
+    steer.joy_id = 0
+    steer.joy_x = joy_base_x(steer) + joy_radius(steer)
+    steer.joy_y = joy_base_y(steer)
+    for _i in 0i64..60 {
+        step(mut drift, 16)
+        step(mut steer, 16)
+    }
+    assert steer.x > drift.x + 1.2
+    assert steer.y < -181.2
+    // Paddling upstream cannot beat the forest current: still carried
+    // north, just slower than hands-off.
+    let fight = Game { screen_w: 1080.0, screen_h: 2400.0, state: 1 }
+    fight.x = river_x(-180.0)
+    fight.y = -180.0
+    fight.joy_id = 0
+    fight.joy_x = joy_base_x(fight)
+    fight.joy_y = joy_base_y(fight) + joy_radius(fight)
+    for _i in 0i64..60 {
+        step(mut fight, 16)
+    }
+    assert fight.y < -180.5
+    assert fight.y > drift.y + 0.5
+}
+
+test "jumping out of the water stops the current" {
+    let g = Game { screen_w: 1080.0, screen_h: 2400.0, state: 1 }
+    g.x = river_x(-180.0)
+    g.y = -180.0
+    step(mut g, 16)
+    assert g.cur_in_water && g.cur_speed > 1.5
+    // Airborne over the river: not carried.
+    g.jump_z = 0.8
+    g.jump_v = 2.0
+    step(mut g, 16)
+    assert !g.cur_in_water && g.cur_speed == 0.0
+    // Landed on the bank: still no current.
+    g.jump_z = 0.0
+    g.jump_v = 0.0
+    g.x = river_x(g.y) + 10.0
+    g.vel_x = 0.0
+    g.vel_y = 0.0
+    step(mut g, 16)
+    assert !g.cur_in_water && g.cur_speed == 0.0
+}

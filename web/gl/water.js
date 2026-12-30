@@ -290,6 +290,7 @@ const WATER_FS = /* glsl */`#version 300 es
   uniform float uQuality;
   uniform vec2 uPlayerXZ;      // droplet game x,y
   uniform float uPlayerRipple; // 0..1 strength (droplet in this water)
+  uniform float uCurrent;      // 0..1 current strength at the droplet
   out vec4 fragColor;
   ${GLSL_COMMON}
 
@@ -327,9 +328,10 @@ const WATER_FS = /* glsl */`#version 300 es
       float au = abs(u);
       // Flow coords: streaks stretched along the channel, scrolling north
       // (toward the sea, -y) so the current visibly runs downhill.
-      vec2 flow = vec2(u * 3.4, y * 0.42 + t * 1.55);
-      grad = waveGrad(vec2(u * 3.5, y + t * 2.6), t, 0.85);
-      float streak = fbm(vec2(u * 7.0, y * 0.55 + t * 2.1));
+      float run = 1.0 + uCurrent * 1.5; // rapids visibly race
+      vec2 flow = vec2(u * 3.4, y * 0.42 + t * 1.55 * run);
+      grad = waveGrad(vec2(u * 3.5, y + t * 2.6 * run), t, 0.85);
+      float streak = fbm(vec2(u * 7.0, y * 0.55 + t * 2.1 * run));
       grad.x += (streak - 0.5) * 0.10;
       if(uQuality > 1.5){
         float e = 0.35;
@@ -354,10 +356,14 @@ const WATER_FS = /* glsl */`#version 300 es
       float lace = fbm(vec2(u * 9.0, y * 1.15 + t * 2.4));
       float bank = smoothstep(0.62, 0.86, au);
       foam = bank * smoothstep(0.54, 0.88, lace + bank * 0.30);
-      foam += smoothstep(0.84, 0.97, fbm(vec2(u * 5.0 + 7.0, y * 0.8 + t * 1.9))) * 0.18 * depthT;
+      foam += smoothstep(0.84, 0.97, fbm(vec2(u * 5.0 + 7.0, y * 0.8 + t * 1.9 * run))) * (0.18 + 0.30 * uCurrent) * depthT;
+      // Long foam streak lines mid-channel: the current's handwriting,
+      // stretched downstream and scrolling toward the sea.
+      float line = fbm(vec2(u * 11.0 + 3.0, y * 0.22 + t * (1.1 + 1.6 * uCurrent)));
+      foam += smoothstep(0.72, 0.95, line) * (0.10 + 0.28 * uCurrent) * depthT;
       foam *= 1.0 - smoothstep(0.86, 0.99, au);
       // Glitter cells racing downstream.
-      sparkle = pow(hash21(floor(vec2(u * 26.0, y * 3.2 + t * 7.0))), 18.0);
+      sparkle = pow(hash21(floor(vec2(u * 26.0, y * 3.2 + t * 7.0 * run))), 18.0);
       // Ripple rings around the droplet when it is in the river.
       if(uPlayerRipple > 0.01){
         float pd = length(vWorld.xz - uPlayerXZ);
@@ -979,6 +985,9 @@ export function createWater(gl, common) {
     const growT = scene[26] || 0;
     const dewAnimT = scene[27] || 0;
     const groundKind = scene[37] || 0;
+    const curX = scene[92] || 0, curY = scene[93] || 0;
+    const curStrength = clamp(scene[94] || 0, 0, 1);
+    const riding = (scene[95] || 0) > 0.5;
     const walk = scene[38] || 0;
     let quality = ctx ? ctx.quality : 2;
     quality = Number.isFinite(quality) ? clamp(Math.round(quality), 0, 3) : 2;
@@ -993,7 +1002,7 @@ export function createWater(gl, common) {
 
     const speed = Math.hypot(vx, vy);
     const flow = clamp(speed / 4.6, 0, 1);
-    const inWater = groundKind === 6 || groundKind === 7 || zone === 5 || py < -352;
+    const inWater = groundKind === 6 || groundKind === 7 || zone === 5 || py < -352 || riding;
     const groundH = C.terrainHeight(px, py);
     const surfH = py < -348 ? Math.max(groundH, seaLevel) : groundH;
 
@@ -1039,8 +1048,10 @@ export function createWater(gl, common) {
     const bounce = Math.sin(walk * 2);
     const bob = airborne ? 0 : (moving ? bounce * 0.035 : bounce * 0.014)
       + (state === 2 ? Math.abs(Math.sin(time * 5)) * 0.04 : 0)
-      + (zone === 5 ? Math.sin(time * 1.6 + px * 0.2) * 0.07 : 0);
-    const sink = zone === 5 ? R * 0.42 : (inWater ? 0.05 : 0);
+      + (zone === 5 ? Math.sin(time * 1.6 + px * 0.2) * 0.07 : 0)
+      // Riding the current: bobbing on the surface, livelier in rapids.
+      + (riding && !airborne ? Math.sin(time * (4.6 + curStrength * 3.4) + px * 0.7) * (0.035 + curStrength * 0.055) : 0);
+    const sink = zone === 5 ? R * 0.42 : (riding ? 0.055 + curStrength * 0.03 : (inWater ? 0.05 : 0));
     const landT = jump <= 0.001 && splashT > 0 && splashT <= 0.45 ? clamp(splashT / 0.4, 0, 1) : 0;
     const walkSquash = airborne ? 0 : bounce * (moving ? 0.055 : 0.018);
     const airStretch = airborne ? clamp(jumpVel / 5.4, -1, 1) * 0.13 : 0;
@@ -1048,7 +1059,7 @@ export function createWater(gl, common) {
     const restFlat = (!airborne && speed < 0.25) ? 0.07 : 0;
     let stretchY = 1 - walkSquash * 0.7 - landT * landT * 0.20 + airStretch
       + landT * Math.sin((0.4 - splashT) * 24) * 0.04 + breath + wob * 0.85
-      + flow * 0.05 - restFlat;
+      + flow * 0.05 + (riding ? curStrength * 0.07 : 0) - restFlat;
     stretchY = clamp(stretchY, 0.70, 1.30);
     const stretchXZ = clamp(1 / Math.sqrt(stretchY), 0.82, 1.22);
     // Flattened base sits at ~-0.70R*stretchY, so the centre tracks squash.
@@ -1221,7 +1232,8 @@ export function createWater(gl, common) {
       u3f(gl, waterProg, 'uSun', SUN[0], SUN[1], SUN[2]);
       u1f(gl, waterProg, 'uQuality', quality);
       u2f(gl, waterProg, 'uPlayerXZ', px, py);
-      u1f(gl, waterProg, 'uPlayerRipple', inWater && !airborne ? 0.45 + 0.55 * flow : 0);
+      u1f(gl, waterProg, 'uPlayerRipple', inWater && !airborne ? 0.45 + 0.55 * Math.max(flow, curStrength) : 0);
+      u1f(gl, waterProg, 'uCurrent', riding ? curStrength : 0.25);
       {
         // River: only the rows around the camera (plus the player's stretch).
         const yHi = Math.min(RIVER_Y0, Math.max(camZ, py) + 58);
@@ -1271,13 +1283,14 @@ export function createWater(gl, common) {
           u1f(gl, blobProg, 'uAlpha', (1 - p) * 0.75);
           gl.drawElements(gl.TRIANGLES, quadVAO.indexCount, gl.UNSIGNED_SHORT, 0);
         } else if (inWater && !airborne && zone !== 5) {
-          const phase = (time * 0.55) % 1;
-          const rr = R * (1.1 + phase * 2.0);
+          // Wake ring trailing the droplet; quicker and wider in rapids.
+          const phase = (time * (0.55 + curStrength * 0.8)) % 1;
+          const rr = R * (1.1 + phase * (2.0 + curStrength * 1.4));
           u1f(gl, blobProg, 'uKind', 2);
           u3f(gl, blobProg, 'uCenter', px, surfH + 0.09, py);
           u2f(gl, blobProg, 'uScale', rr, rr);
           u1f(gl, blobProg, 'uRot', 0);
-          u1f(gl, blobProg, 'uAlpha', (1 - phase) * (0.22 + 0.4 * flow));
+          u1f(gl, blobProg, 'uAlpha', (1 - phase) * (0.22 + 0.4 * Math.max(flow, curStrength)));
           gl.drawElements(gl.TRIANGLES, quadVAO.indexCount, gl.UNSIGNED_SHORT, 0);
         }
       }

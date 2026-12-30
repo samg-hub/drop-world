@@ -16,7 +16,7 @@ way home to the ocean before you dry out.**
 ![WebAssembly](https://img.shields.io/badge/WebAssembly-wasm-654ff0)
 ![Size](https://img.shields.io/badge/game-~950%20KB-blue)
 ![Procedural](https://img.shields.io/badge/assets-100%25%20procedural-2ea44f)
-![Tests](https://img.shields.io/badge/Blood%20tests-145%2F145-2ea44f)
+![Tests](https://img.shields.io/badge/Blood%20tests-149%2F149-2ea44f)
 
 *No downloads, no model/texture/audio files — the whole game is under a
 megabyte and everything you see and hear is generated at load.*
@@ -83,6 +83,12 @@ dew, respawns and moisture left.
 - Gentle joystick pressure = a slow creep; full pressure = flow. The droplet
   has real momentum — it glides, swings through turns and settles like water.
 - **Jump** clears rolling boulders, swinging logs and thorn bushes.
+- **Fall in the river and the current takes you.** The water carries the
+  droplet downstream toward the sea by itself — hands off and you still
+  move. Steer across the flow with the joystick, paddle to boost or fight
+  it, and jump out onto a bank when you want off. Calm pools at the puddle
+  checkpoints run slow; narrow hills rapids run fast. Riding the current
+  is the fastest race line, but it steers you at whirlpools and rocks.
 - A **compass, guide arrow and progress rail** always point toward the sea;
   the ghost marker on the rail is your best run.
 - **36 dew drops** refill moisture and build your combo; **6 golden dew**
@@ -98,6 +104,13 @@ fading wet trail, satellite droplets shed at speed, splash crowns, ripple
 rings in water, liquid-bridge dew absorption — and a body that shrinks as it
 dries and swells in the river. Transparent, with refraction, fresnel rim and
 a ground caustic.
+
+### 🌊 Ride the current
+Drop into the river and you are carried: bobbing on the surface with a
+foam wake, stretched by the flow, moisture refilling as you ride. The
+current follows every bend, slackens in checkpoint pools, races through
+narrow rapids and surges at the beach mouth into the sea. Foam streak
+lines on the water show which way — and how fast — it is running.
 
 ### 🚧 Obstacles & hazards
 **13 moving obstacles** — rolling boulders in desert and hills, swinging
@@ -197,7 +210,7 @@ feedback/audio.
 Requires [Blood](https://github.com/anomalyco/blood) (`~/.blood/bin/blood`).
 
 ```sh
-# tests (145/145, incl. an automated full playthrough to the sea)
+# tests (149/149, incl. an automated full playthrough to the sea)
 ~/.blood/bin/blood test && ~/.blood/bin/blood check && ~/.blood/bin/blood lint
 
 # build the web version (Blood -> WebAssembly + web/dist)
