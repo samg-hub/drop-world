@@ -1,0 +1,13 @@
+Package {
+    name: "drop_world"
+    version: "0.1.0"
+    entry: "drop_world.main"
+    ffi: Ffi {
+        symbols: ["ANativeActivity_onCreate", "drop_native_on_create", "drop_game_create", "drop_game_destroy", "drop_game_touch", "drop_game_render", "drop_game_step", "drop_game_state", "drop_game_teleport", "drop_game_scene"]
+        common: Link {
+            c_sources: ["host/native_host.c"]
+            c_flags: ["-std=c11", "-O2", "-DANativeActivity_onCreate=drop_native_on_create"]
+            libs: ["m", "dl"]
+        }
+    }
+}

@@ -1,0 +1,1081 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Drop World: Journey to the Sea — سفر قطره تا دریا</title>
+<meta name="description" content="Drop World: Journey to the Sea — قطره رو از دشت و بیابان و جنگل، کنار رودخونه تا دریا برسون. نوشته‌شده با زبان Blood، اجرا در مرورگر با WebAssembly.">
+<meta name="theme-color" content="#4a7fae">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Drop World">
+<meta property="og:title" content="Drop World: Journey to the Sea">
+<meta property="og:description" content="سفر قطره تا دریا — یک بازی کوچک نوشته‌شده با زبان Blood.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --game-left: 0px; --game-w: 100vw;
+    --rail-left: 12px; --rail-top: 118px;
+    --glass-bg: linear-gradient(145deg, rgba(255,255,255,.26), rgba(10,40,66,.42) 55%, rgba(10,32,54,.55));
+    --glass-border: rgba(190,230,255,.55);
+    --glass-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -8px 16px rgba(4,24,44,.25),
+                    0 6px 18px rgba(4,28,24,.35);
+  }
+  html, body { margin:0; padding:0; height:100%; height:100dvh; position:fixed; inset:0;
+    overscroll-behavior:none; touch-action:none; -webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent; overflow:hidden;
+    background:#274b3a; /* deep meadow: overscroll / pre-paint colour, never white */
+    font-family: Tahoma, system-ui, sans-serif; }
+
+  /* --- Premium backdrop: blurred nature photograph, pure CSS --- */
+  body::before, body::after { content:""; position:fixed; pointer-events:none; }
+  body::before { inset:-70px; z-index:0;
+    background:
+      /* sun glow, upper-left / NW, matching in-game light */
+      radial-gradient(ellipse 55% 38% at 16% 4%, rgba(255,246,205,.95), rgba(255,238,190,.35) 45%, transparent 70%),
+      /* distant hazy hill masses */
+      radial-gradient(ellipse 70% 26% at 8% 54%, rgba(112,152,128,.65), transparent 70%),
+      radial-gradient(ellipse 75% 28% at 94% 52%, rgba(96,140,122,.6), transparent 70%),
+      /* dark forest masses framing the column */
+      radial-gradient(ellipse 46% 55% at -4% 72%, rgba(34,74,48,.9), transparent 72%),
+      radial-gradient(ellipse 46% 55% at 104% 70%, rgba(30,68,46,.9), transparent 72%),
+      /* river glint running down the centre, behind the column */
+      radial-gradient(ellipse 16% 60% at 50% 78%, rgba(168,216,240,.5), transparent 70%),
+      /* sky -> haze -> meadow, no hard horizon line */
+      linear-gradient(180deg, #5f9fd4 0%, #93c4e6 26%, #cfe6e4 44%, #b7d3ae 54%,
+                      #7fae62 66%, #4d7d42 84%, #2e5230 100%);
+    filter: blur(26px) saturate(1.07) brightness(.94);
+    transform: scale(1.04); }
+  body::after { inset:0; z-index:0;
+    background:
+      radial-gradient(ellipse 90% 80% at 50% 46%, transparent 58%, rgba(8,26,18,.30) 100%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    opacity:.5; mix-blend-mode:overlay; }
+
+  #game { position:fixed; top:0; left:50%; transform:translateX(-50%); display:block; z-index:1;
+    background:linear-gradient(#7fb6e2, #cfe6e4 48%, #79a95e); /* resize/first-frame fill */
+    box-shadow: -28px 0 70px rgba(6,30,20,.5), 28px 0 70px rgba(6,30,20,.5),
+                0 0 0 1px rgba(255,255,255,.16);
+    image-rendering:auto; /* smooth upscale; supersampling does the sharpening */
+    touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab; }
+  #game:active { cursor:grabbing; }
+  #hudCanvas { position:fixed; top:0; left:50%; transform:translateX(-50%);
+    display:block; z-index:2; pointer-events:none; }
+  body.gl2 #jumpBtn { display:none !important; } /* HUD canvas draws it */
+  body.is-fs #game { box-shadow:none; }
+
+  /* --- DOM HUD title: glass pill, intro only (opacity toggled by state) --- */
+  #hud { position:fixed; z-index:4; direction:ltr; /* flex-start = left */
+    top:calc(10px + env(safe-area-inset-top));
+    left:calc(var(--game-left, 0px) + 12px);
+    width:calc(var(--game-w, 100vw) - 24px); box-sizing:border-box;
+    display:flex; justify-content:flex-start; align-items:flex-start;
+    pointer-events:none; transition:opacity .5s; }
+  #pauseBtn { display:none !important; } /* pause = in-canvas zone / P / Esc */
+  #hud .title { direction:ltr; text-align:left; font-weight:700;
+    font-size:clamp(12.5px, 3.8vw, 16px); letter-spacing:-.01em;
+    color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    max-width:100%; padding:8px clamp(10px, 3vw, 16px); border-radius:999px;
+    background:var(--glass-bg); border:1px solid var(--glass-border);
+    box-shadow:var(--glass-shadow);
+    -webkit-backdrop-filter:blur(10px) saturate(1.4); backdrop-filter:blur(10px) saturate(1.4);
+    text-shadow:0 1px 3px rgba(0,40,80,.55); }
+  #hud .hint { font-size:12.5px; line-height:1.9; text-align:left; direction:rtl; max-width:58%; }
+  #err { position:fixed; inset:auto 12px 12px 12px; z-index:30; display:none;
+    background:rgba(150,10,32,.92); color:#fff; padding:10px 14px; border-radius:12px;
+    border:1px solid rgba(255,255,255,.4); font-size:13px; direction:ltr; text-align:left; }
+
+  /* --- Glass controls, matching the in-canvas HUD panels --- */
+  .ctl { position:fixed; z-index:5; direction:ltr;
+    border:1px solid var(--glass-border); background:var(--glass-bg);
+    box-shadow:var(--glass-shadow); color:#fff; font-family:inherit; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:6px;
+    touch-action:none; user-select:none; -webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent;
+    -webkit-backdrop-filter:blur(10px) saturate(1.4); backdrop-filter:blur(10px) saturate(1.4);
+    transition:background .18s, transform .12s, opacity .35s; }
+  .ctl:active, .ctl.held { background:linear-gradient(145deg, rgba(140,219,255,.75), rgba(24,116,214,.7));
+    transform:scale(.94); }
+  .ctl:focus-visible { outline:3px solid #ffd166; outline-offset:2px; }
+  /* Sound + fullscreen rail: placed by --rail-* (gutter on desktop,
+     below the in-canvas HUD panel on phones). Never overlaps HUD. */
+  #fsBtn, #drop-audio-btn { width:44px; height:44px; border-radius:50%;
+    font-size:19px; padding:0; left:var(--rail-left); }
+  #drop-audio-btn { top:var(--rail-top); font-size:20px; }
+  #fsBtn { top:calc(var(--rail-top) + 54px); }
+  /* Intro/ending card on phones: rail to the free top-right, so the
+     buttons never cover the card title's first letter. Desktop
+     gutter placement (no .rail-in) is unchanged. */
+  body.card.rail-in #drop-audio-btn, body.card.rail-in #fsBtn {
+    left:calc(var(--game-left, 0px) + var(--game-w, 100vw) - 56px); }
+  #pauseBtn { width:44px; height:44px; border-radius:50%; font-size:19px; padding:0; }
+  #jumpBtn { border-radius:50%; flex-direction:column; font-size:15px; font-weight:700;
+    line-height:1.15; text-shadow:0 1px 2px rgba(0,40,80,.6);
+    -webkit-backdrop-filter:blur(6px) saturate(1.3); backdrop-filter:blur(6px) saturate(1.3); }
+  #jumpBtn .arrow { font-size:22px; line-height:1; }
+  #restartBtn { border-radius:999px; padding:12px 26px; font-size:17px; font-weight:700;
+    direction:rtl; opacity:0; pointer-events:none; }
+  #restartBtn.show { opacity:1; pointer-events:auto; }
+
+  /* --- Loading screen: same scene, glass card --- */
+  #loader { position:fixed; inset:0; z-index:20; display:flex; align-items:center;
+    justify-content:center; direction:rtl; text-align:center; overflow:hidden;
+    background:linear-gradient(180deg, #5f9fd4, #cfe6e4 46%, #6f9e58 72%, #33512f);
+    transition:opacity .5s, transform .5s, visibility .5s; padding:24px; box-sizing:border-box; }
+  #loader::before { content:""; position:absolute; inset:-70px; pointer-events:none;
+    background:
+      radial-gradient(ellipse 55% 38% at 16% 4%, rgba(255,246,205,.95), transparent 70%),
+      radial-gradient(ellipse 46% 55% at -4% 72%, rgba(34,74,48,.9), transparent 72%),
+      radial-gradient(ellipse 46% 55% at 104% 70%, rgba(30,68,46,.9), transparent 72%);
+    filter:blur(26px) saturate(1.07); }
+  #loader.done { opacity:0; visibility:hidden; transform:scale(1.015); pointer-events:none; }
+  #loader .load-card { position:relative; display:flex; flex-direction:column;
+    align-items:center; gap:16px; padding:34px 40px 30px; border-radius:28px;
+    background:linear-gradient(160deg, rgba(255,255,255,.22), rgba(10,32,54,.52) 60%, rgba(10,32,54,.66));
+    border:1px solid var(--glass-border); box-shadow:var(--glass-shadow);
+    -webkit-backdrop-filter:blur(14px) saturate(1.4); backdrop-filter:blur(14px) saturate(1.4);
+    color:#fff; max-width:min(420px, 88vw); box-sizing:border-box; }
+  #loader .drop { width:64px; height:64px; position:relative;
+    background:radial-gradient(circle at 32% 28%, #eaf9ff 0%, #8cdbff 26%, #34a4f5 58%, #1463b8 100%);
+    border-radius:0 50% 50% 50%; transform:rotate(-45deg);
+    animation:dropBounce 1.1s ease-in-out infinite;
+    box-shadow:inset -8px -8px 16px rgba(0,60,130,.4), inset 4px 4px 10px rgba(255,255,255,.55),
+               0 14px 24px rgba(4,40,80,.35); }
+  #loader .ripple { width:84px; height:18px; border:3px solid rgba(255,255,255,.85);
+    border-radius:50%; margin-top:-6px; animation:ripple 1.1s ease-out infinite; }
+  @keyframes dropBounce {
+    0%,100% { transform:rotate(-45deg) translate(0,0) scale(1,1); }
+    30%     { transform:rotate(-45deg) translate(-16px,-16px) scale(.96,1.05); }
+    55%     { transform:rotate(-45deg) translate(0,0) scale(1.12,.86); }
+    70%     { transform:rotate(-45deg) translate(-6px,-6px) scale(.98,1.02); } }
+  @keyframes ripple {
+    0% { transform:scale(.45); opacity:.9; } 70% { transform:scale(1.15); opacity:0; }
+    100% { transform:scale(1.15); opacity:0; } }
+  #loader .load-title { font-size:23px; font-weight:700; text-shadow:0 2px 8px rgba(0,40,80,.5); }
+  #loader .load-sub { font-size:14px; opacity:.92; min-height:1.6em; }
+  #loader .bar { width:min(240px,70vw); height:8px; border-radius:99px;
+    background:rgba(255,255,255,.28); box-shadow:inset 0 1px 3px rgba(0,40,80,.4); overflow:hidden; }
+  #loader .bar i { display:block; height:100%; width:40%; border-radius:99px;
+    background:linear-gradient(90deg, #8cdbff, #fff, #34a4f5);
+    animation:barSlide 1.2s ease-in-out infinite; }
+  @keyframes barSlide { 0% { transform:translateX(160%);} 100% { transform:translateX(-260%);} }
+  #retryBtn { display:none; border:1px solid var(--glass-border); border-radius:999px;
+    padding:10px 26px; font-family:inherit; font-size:15px; font-weight:700;
+    background:var(--glass-bg); box-shadow:var(--glass-shadow); color:#fff; cursor:pointer; }
+  @media (max-width:480px) {
+    #hud .title { font-size:clamp(12px, 3.6vw, 14px); padding:7px 11px; }
+    #hud .hint { font-size:11.5px; line-height:1.8; }
+    #loader .load-card { padding:28px 26px 24px; } }
+  @media (prefers-reduced-motion:reduce) {
+    #loader .drop, #loader .ripple, #loader .bar i { animation:none; }
+    #loader, #hud, .ctl { transition:none; } }
+  @media (prefers-reduced-transparency:reduce) {
+    .ctl, #hud .title, #loader .load-card {
+      -webkit-backdrop-filter:none; backdrop-filter:none; background:rgba(10,38,64,.9); } }
+
+  /* Perf overlay (?perf=1 only, hidden by default) */
+  #perf { position:fixed; z-index:40; display:none; direction:ltr; text-align:left;
+    top:calc(8px + env(safe-area-inset-top)); left:8px; padding:6px 10px;
+    background:rgba(0,0,0,.62); color:#b6ffb6; border-radius:8px;
+    font:12px/1.5 ui-monospace, monospace; white-space:pre; pointer-events:none; }
+  /* Perf pass: no backdrop blur over a canvas that changes every
+     frame (forces a GPU re-blur per frame on phones), no full-screen
+     blurred backdrop / mix-blend grain on coarse pointers. The
+     gradients are already soft without the blur filter. */
+  body.playing .ctl, body.playing #hud .title {
+    -webkit-backdrop-filter:none; backdrop-filter:none; }
+  @media (pointer:coarse) {
+    .ctl, #hud .title, #loader .load-card, #jumpBtn {
+      -webkit-backdrop-filter:none; backdrop-filter:none; }
+    body::before { filter:none; }
+    body::after { display:none; }
+    #loader::before { filter:none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<canvas id="hudCanvas"></canvas>
+<div id="hud">
+  <div class="title">💧 Drop World: Journey to the Sea</div>
+  
+</div>
+<button id="fsBtn" class="ctl" type="button" tabindex="-1" aria-label="تمام‌صفحه">⛶</button>
+<button id="pauseBtn" class="ctl" type="button" tabindex="-1" aria-label="توقف / ادامه" aria-pressed="false">⏸</button>
+<button id="jumpBtn" class="ctl" type="button" tabindex="-1" aria-label="پرش"><span class="arrow">⤒</span><span>پرش</span></button>
+<button id="restartBtn" class="ctl" type="button" tabindex="-1">🔄 سفر دوباره</button>
+<div id="loader" role="status" aria-live="polite">
+  <div class="load-card">
+    <div class="drop"></div>
+    <div class="ripple"></div>
+    <div class="load-title">سفر قطره تا دریا</div>
+    <div class="load-sub" id="loadStatus">در حال بارگذاری… قطره داره آماده می‌شه 💧</div>
+    <div class="bar"><i></i></div>
+    <button id="retryBtn" type="button">تلاش دوباره</button>
+  </div>
+</div>
+<div id="err"></div>
+<div id="perf" aria-hidden="true"></div>
+<script type="module">
+import * as C from "./gl/common.js";
+import { createTerrain } from "./gl/terrain.js";
+import { createWater } from "./gl/water.js";
+import { createProps } from "./gl/props.js";
+import { createHud } from "./gl/hud.js";
+"use strict";
+// Drop World web host (perf architecture, 2026-12-30):
+// Blood simulates + software-renders at a low internal resolution;
+// the GPU (WebGL) upscales. Logic runs at a fixed 60 Hz through
+// drop_game_step; render(dt=0) only draws. Adaptive resolution
+// starts low on phones and must earn upshifts with measured headroom.
+const canvas = document.getElementById("game");
+const errBox = document.getElementById("err");
+const loader = document.getElementById("loader");
+const hudEl = document.getElementById("hud");
+const loadStatus = document.getElementById("loadStatus");
+const retryBtn = document.getElementById("retryBtn");
+const jumpBtn = document.getElementById("jumpBtn");
+const pauseBtn = document.getElementById("pauseBtn");
+const fsBtn = document.getElementById("fsBtn");
+const restartBtn = document.getElementById("restartBtn");
+const perfEl = document.getElementById("perf");
+const PERF = new URLSearchParams(location.search).has("perf");
+if (PERF) perfEl.style.display = "block";
+
+let ex = null;          // wasm exports
+let handle = 0n;        // u64 game handle
+let fbPtr = 0, fbW = 0, fbH = 0;
+let lastTs = 0, accMs = 0, stepSeq = 0;
+let firstFrameDone = false, gameState = -1;
+let layoutDirty = true;
+let dispW = 0, dispH = 0;              // CSS px column size
+let canvasRect = null;                 // cached for input mapping
+
+// --- Adaptive internal resolution -------------------------------------
+// Tiers are long-edge caps; a pixel cap also applies so wide desktop
+// columns do not shade 2x the pixels of a phone at the same tier.
+// Blood quality follows long edge (<=760 q0, <=1000 q1, <=1280 q2):
+// phones stay q0 at every tier they can reach (cap 720).
+const TIERS = [
+  { long: 480,  px: 0.16e6 }, { long: 560,  px: 0.22e6 },
+  { long: 640,  px: 0.30e6 }, { long: 720,  px: 0.40e6 },
+  { long: 800,  px: 0.52e6 }, { long: 920,  px: 0.68e6 },
+  { long: 1080, px: 0.90e6 },
+];
+const coarse = window.matchMedia("(pointer:coarse)").matches;
+const desktopLike = !coarse && window.innerWidth > 900;
+const maxTier = desktopLike ? TIERS.length - 1 : 3;      // phone cap 720
+let qTier = desktopLike ? 3 : 1;                          // phone start 560
+if ((navigator.deviceMemory && navigator.deviceMemory <= 2) ||
+    (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4))
+  qTier = Math.min(qTier, desktopLike ? 2 : 0);
+let workEma = 8, frameEma = 16.7;
+let slowCount = 0, goodSince = 0, lastTierChange = performance.now();
+let adaptStart = performance.now();
+document.body.dataset.q = qTier;
+
+function setTier(t, now) {
+  qTier = Math.max(0, Math.min(maxTier, t));
+  if (typeof gl2 !== "undefined" && gl2) layoutDirty = true;
+  document.body.dataset.q = qTier;
+  lastTierChange = now;
+  slowCount = 0; goodSince = 0;
+}
+// Time-based adaptation (the old frame-counted cooldown + >50ms spike
+// guard deadlocked at ~20fps: sea never downshifted in 8s). Slow
+// frames are counted non-consecutively and decay; downshift lands
+// within ~0.5s of sustained over-budget work. Upshift needs 3s of
+// proven headroom and a 4s quiet period after any change, so zones
+// do not make resolution pop back and forth.
+function adaptQuality(workMs, frameMs, now) {
+  workEma = workEma * 0.88 + workMs * 0.12;
+  frameEma = frameEma * 0.88 + frameMs * 0.12;
+  if (now - adaptStart < 500) return;            // JIT/first-frame grace
+  const overBudget = workEma > 12.5 || (workEma > 9 && frameEma > 21);
+  if (overBudget) {
+    slowCount += workMs > 34 ? 3 : 1;
+    goodSince = 0;
+    if (slowCount >= 6 && now - lastTierChange > 350 && qTier > 0)
+      setTier(qTier - (workEma > 24 && qTier > 1 ? 2 : 1), now);
+    return;
+  }
+  if (slowCount > 0) slowCount--;
+  if (workEma < 7.5 && frameEma < 17.5 && qTier < maxTier) {
+    if (!goodSince) goodSince = now;
+    if (now - goodSince > 3000 && now - lastTierChange > 4000)
+      setTier(qTier + 1, now);
+  } else goodSince = 0;
+}
+
+// --- WebGL blit (Canvas2D fallback) ------------------------------------
+// Texture = internal framebuffer, uploaded straight from wasm memory
+// (texSubImage2D on a Uint8Array view, no JS copy); canvas backing =
+// display size (DPR capped at 2); GPU does the upscale + mild sharpen.
+let gl = null, glTex = null, glProg = null, glSharpen = null, glTexel = null;
+let gl2 = null, terrain = null, water = null, props = null, hud = null;
+let scenePtr = 0, sceneView = null, bloodMsEma = 0;
+const GL_SCALES = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.0];
+let ctx2d = null, imageData = null, glLost = false, softwareGL = false;
+function initGL() {
+  if (!new URLSearchParams(location.search).has("nogl") &&
+      !new URLSearchParams(location.search).has("soft")) {
+    try {
+      gl2 = canvas.getContext("webgl2", { alpha: false, antialias: true,
+        depth: true, stencil: false, powerPreference: "high-performance" });
+    } catch (e) { gl2 = null; }
+    if (gl2) {
+      document.body.classList.add("gl2");
+      try {
+        const ext = gl2.getExtension("WEBGL_debug_renderer_info");
+        const renderer = ext ? String(gl2.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+        softwareGL = /swiftshader|llvmpipe|software/i.test(renderer);
+      } catch (e) {}
+      canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); glLost = true; });
+      canvas.addEventListener("webglcontextrestored", () => location.reload());
+      return;
+    }
+  }
+  if (new URLSearchParams(location.search).has("nogl")) {
+    ctx2d = canvas.getContext("2d"); return;
+  }
+  try {
+    gl = canvas.getContext("webgl", { alpha: false, antialias: false,
+      depth: false, stencil: false, powerPreference: "high-performance" })
+      || canvas.getContext("experimental-webgl");
+  } catch (e) { gl = null; }
+  if (!gl) { ctx2d = canvas.getContext("2d"); return; }
+  // Software GL (SwiftShader/llvmpipe, e.g. headless CI or a broken
+  // GPU driver) rasterises the upscale on CPU: keep it single-tap
+  // and cap the backing store (see layout/blit).
+  try {
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+    softwareGL = /swiftshader|llvmpipe|software/i.test(renderer);
+  } catch (e) { /* keep defaults */ }
+  const vs = "attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*0.5+0.5,0.5-p.y*0.5);gl_Position=vec4(p,0.,1.);}";
+  const fs = "precision mediump float;varying vec2 v;uniform sampler2D t;" +
+    "uniform vec2 texel;uniform float sharpen;" +
+    "void main(){vec3 c=texture2D(t,v).rgb;" +
+    "vec3 blur=(texture2D(t,v+vec2(texel.x,0.)).rgb+texture2D(t,v-vec2(texel.x,0.)).rgb" +
+    "+texture2D(t,v+vec2(0.,texel.y)).rgb+texture2D(t,v-vec2(0.,texel.y)).rgb)*0.25;" +
+    "gl_FragColor=vec4(clamp(c+(c-blur)*sharpen,0.,1.),1.);}";
+  function shader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src); gl.compileShader(sh);
+    return sh;
+  }
+  glProg = gl.createProgram();
+  gl.attachShader(glProg, shader(gl.VERTEX_SHADER, vs));
+  gl.attachShader(glProg, shader(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(glProg);
+  if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) {
+    gl = null; ctx2d = canvas.getContext("2d"); return;
+  }
+  gl.useProgram(glProg);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER,
+    new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(glProg, "p");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  glTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, glTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  glSharpen = gl.getUniformLocation(glProg, "sharpen");
+  glTexel = gl.getUniformLocation(glProg, "texel");
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  canvas.addEventListener("webglcontextlost", e => {
+    e.preventDefault(); glLost = true;
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    glLost = false; fbW = 0; fbH = 0; layoutDirty = true; initGL();
+  });
+}
+initGL();
+
+function blit() {
+  if (gl && !glLost) {
+    const src = new Uint8Array(ex.memory.buffer, fbPtr, fbW * fbH * 4);
+    gl.bindTexture(gl.TEXTURE_2D, glTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, fbW, fbH,
+      gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    const upscale = Math.max(canvas.width / fbW, canvas.height / fbH);
+    gl.uniform1f(glSharpen, softwareGL ? 0 :
+      Math.min(0.38, Math.max(0, (upscale - 1) * 0.30)));
+    gl.uniform2f(glTexel, 1 / fbW, 1 / fbH);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  } else if (ctx2d) {
+    const src = new Uint8ClampedArray(ex.memory.buffer, fbPtr, fbW * fbH * 4);
+    imageData.data.set(src);
+    ctx2d.putImageData(imageData, 0, 0);
+  }
+}
+
+// --- Layout: only on resize/orientation/fullscreen, never per frame ---
+function layout() {
+  layoutDirty = false;
+  const vv = window.visualViewport;
+  const vw = Math.round(vv ? vv.width : window.innerWidth);
+  const vh = Math.round(vv ? vv.height : window.innerHeight);
+  dispW = Math.min(vw, Math.round(vh * 0.92));
+  dispH = vh;
+  canvas.style.width = dispW + "px";
+  canvas.style.height = dispH + "px";
+  const dpr = Math.min(window.devicePixelRatio || 1, softwareGL ? 1 : 2);
+  const bw = Math.round(dispW * dpr * (gl2 ? GL_SCALES[qTier] : 1));
+  const bh = Math.round(dispH * dpr * (gl2 ? GL_SCALES[qTier] : 1));
+  const hc = document.getElementById("hudCanvas");
+  hc.style.width = dispW + "px"; hc.style.height = dispH + "px";
+  if (gl2) {
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw; canvas.height = bh;
+    }
+  } else if (gl) {
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw; canvas.height = bh;
+    }
+  }
+  placeOverlays();
+  canvasRect = canvas.getBoundingClientRect();
+}
+function internalSize() {
+  const tier = TIERS[qTier];
+  const longDisp = Math.max(dispW, dispH);
+  const scale = Math.min(tier.long / longDisp,
+                         Math.sqrt(tier.px / (dispW * dispH)));
+  const q4 = v => Math.max(160, Math.round(v / 4) * 4);
+  return [q4(dispW * scale), q4(dispH * scale)];
+}
+
+// Position DOM controls over/around the canvas column (resize only).
+function placeOverlays() {
+  const r = canvas.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const root = document.documentElement.style;
+  root.setProperty("--game-left", r.left + "px");
+  root.setProperty("--game-w", r.width + "px");
+  const hudBottom = Math.min(170, Math.max(132, r.height * 0.16));
+  let railLeft, railTop;
+  document.body.classList.toggle("rail-in", r.left < 72);
+  if (r.left >= 72) {
+    railLeft = r.left - 60;
+    railTop  = r.top + 14;
+  } else {
+    railLeft = r.left + 12;
+    railTop  = r.top + hudBottom + 10;
+  }
+  railTop = Math.min(railTop, r.top + r.height - 124);
+  root.setProperty("--rail-left", Math.round(railLeft) + "px");
+  root.setProperty("--rail-top",  Math.round(railTop) + "px");
+  const m = Math.min(r.width, r.height);
+  const jd = Math.max(64, Math.min(104, Math.round(m * 0.18)));
+  jumpBtn.style.width = jumpBtn.style.height = jd + "px";
+  jumpBtn.style.left = (r.left + r.width * 0.82 - jd / 2) + "px";
+  jumpBtn.style.top  = (r.top  + r.height * 0.84 - jd / 2) + "px";
+  const py = Math.max(r.top + 6, r.top + r.height * 0.055 - 22);
+  pauseBtn.style.left = (r.left + r.width * 0.93 - 22) + "px";
+  pauseBtn.style.top  = py + "px";
+  restartBtn.style.left = (r.left + r.width * 0.5) + "px";
+  restartBtn.style.top  = (r.top + r.height * 0.70) + "px";
+  restartBtn.style.transform = "translate(-50%,-50%)";
+}
+
+function ensureFramebuffer() {
+  if (gl2) { fbW = dispW; fbH = dispH; return; }
+  const [w, h] = internalSize();
+  if (w === fbW && h === fbH && fbPtr) return;
+  if (fbPtr) ex.blood_free(fbPtr, fbW * fbH * 4);
+  fbW = w; fbH = h;
+  fbPtr = ex.blood_alloc(fbW * fbH * 4, 16) >>> 0;
+  if (!fbPtr) throw new Error("blood_alloc failed");
+  if (gl && !glLost) {
+    gl.bindTexture(gl.TEXTURE_2D, glTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fbW, fbH, 0,
+      gl.RGBA, gl.UNSIGNED_BYTE, null);
+  } else if (ctx2d) {
+    canvas.width = fbW; canvas.height = fbH;
+    imageData = ctx2d.createImageData(fbW, fbH);
+  }
+}
+
+function setLoadStatus(t) { loadStatus.textContent = t; }
+retryBtn.addEventListener("click", () => location.reload());
+function showErr(e) {
+  errBox.style.display = "block";
+  errBox.textContent = "Error: " + (e && e.message ? e.message : e);
+  if (!firstFrameDone) {
+    setLoadStatus("یه مشکلی پیش اومد 😕 اینترنت رو چک کن و دوباره تلاش کن.");
+    retryBtn.style.display = "block";
+  }
+  console.error(e);
+}
+
+// --- Perf overlay (?perf=1) + QA hook ----------------------------------
+const frameRing = new Float32Array(180);
+let ringIdx = 0, ringN = 0, fpsCount = 0, fpsWindowStart = performance.now(), fpsShown = 0;
+let lastPerfUpdate = 0;
+function perfStats() {
+  const n = Math.min(ringN, frameRing.length);
+  const arr = Array.from(frameRing.slice(0, n)).sort((a, b) => a - b);
+  const pct = p => n ? +arr[Math.min(n - 1, Math.floor(p * n))].toFixed(1) : 0;
+  return { fps: fpsShown, frameP50: pct(0.5), frameP95: pct(0.95),
+    workMs: +workEma.toFixed(1),
+    internal: gl2 ? canvas.width + "x" + canvas.height : fbW + "x" + fbH,
+    bloodMs: +bloodMsEma.toFixed(2),
+    tier: qTier, renderer: gl2 ? "webgl2" : gl ? "webgl" : "canvas2d" };
+}
+window.__dropPerf = perfStats;
+function updatePerf(now) {
+  if (!PERF || now - lastPerfUpdate < 500) return;
+  lastPerfUpdate = now;
+  const s = perfStats();
+  perfEl.textContent = s.fps + " fps  frame p50 " + s.frameP50 +
+    "ms p95 " + s.frameP95 + "ms  work " + s.workMs + "ms\n" +
+    "internal " + s.internal + "  tier " + s.tier +
+    "  blood " + s.bloodMs + "ms  " + s.renderer;
+}
+
+// --- WebGL2 painter: Blood simulates, GPU draws (Apogee pattern) -------
+const _view = new Float32Array(16), _proj = new Float32Array(16);
+function drawGL() {
+  if (!terrain) {
+    terrain = createTerrain(gl2, C);
+    props = createProps(gl2, C);
+    water = createWater(gl2, C);
+    hud = createHud(document.getElementById("hudCanvas"));
+  }
+  if (!scenePtr) scenePtr = ex.blood_alloc(40 * 4, 16) >>> 0;
+  const n = ex.drop_game_scene(handle, scenePtr, 40);
+  if (n !== 40) throw new Error("drop_game_scene returned " + n);
+  if (!sceneView || sceneView.buffer !== ex.memory.buffer)
+    sceneView = new Float32Array(ex.memory.buffer, scenePtr, 40);
+  const sc = sceneView;
+  const px = sc[0], py = sc[1], yaw = sc[8], pitch = sc[9];
+  const fx = Math.sin(yaw), fy = -Math.cos(yaw);
+  const gy = C.terrainHeight(px, py);
+  const camX = px - fx * 8.5, camZ = py - fy * 8.5;
+  const camY = Math.max(C.terrainHeight(camX, camZ), gy) + 4.4 - pitch * 6;
+  const lookY = gy + 1.1 + pitch * 3;
+  C.mat4LookAt(_view, [camX, camY, camZ],
+    [px + fx * 6, lookY, py + fy * 6], [0, 1, 0]);
+  const aspect = canvas.width / Math.max(1, canvas.height);
+  const fov = 1.05 - Math.min(0.08, sc[10] * 0.012);
+  C.mat4Perspective(_proj, fov, aspect, 0.1, 420);
+  gl2.viewport(0, 0, canvas.width, canvas.height);
+  gl2.clearColor(0.55, 0.72, 0.88, 1);
+  gl2.clear(gl2.COLOR_BUFFER_BIT | gl2.DEPTH_BUFFER_BIT);
+  const quality = softwareGL ? 0 : (qTier <= 1 ? 0 : qTier <= 3 ? 1 : 2);
+  const ctx = { scene: sc, view: _view, proj: _proj,
+    camPos: [camX, camY, camZ], time: sc[21], quality };
+  const only = new URLSearchParams(location.search).get("glonly");
+  if (!only || only.includes("terrain")) terrain.draw(ctx);
+  if (!only || only.includes("props")) props.draw(ctx);
+  if (!only || only.includes("water")) water.draw(ctx);
+  hud.draw(sc, dispW, dispH, Math.min(window.devicePixelRatio || 1, 2));
+}
+
+// --- Main loop: fixed 60 Hz logic, one render per rAF ------------------
+const STEP_MS = 1000 / 60;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (!ex) return;
+  const frameMs = lastTs ? ts - lastTs : STEP_MS;
+  lastTs = ts;
+  frameRing[ringIdx] = frameMs;
+  ringIdx = (ringIdx + 1) % frameRing.length;
+  ringN++;
+  fpsCount++;
+  if (ts - fpsWindowStart >= 1000) {
+    fpsShown = Math.round(fpsCount * 1000 / (ts - fpsWindowStart));
+    fpsCount = 0; fpsWindowStart = ts;
+  }
+  try {
+    if (layoutDirty) layout();
+    ensureFramebuffer();
+    applyPendingMoves();
+    arrowStep();
+    const t0 = performance.now();
+    if (gl2 && ex.drop_game_scene) {
+      accMs += Math.min(frameMs, 100);
+      let steps = 0;
+      const tb = performance.now();
+      while (accMs >= STEP_MS && steps < 3) {
+        ex.drop_game_step(handle, stepSeq % 3 === 2 ? 16 : 17);
+        stepSeq++; accMs -= STEP_MS; steps++;
+      }
+      if (steps === 3 && accMs >= STEP_MS) accMs = 0;
+      bloodMsEma = bloodMsEma * 0.9 + (performance.now() - tb) * 0.1;
+      drawGL();
+    } else if (ex.drop_game_step) {
+      // Accumulator: at most 3 fixed steps, backlog dropped (no
+      // slow-motion spiral, no fps-dependent physics feel).
+      accMs += Math.min(frameMs, 100);
+      let steps = 0;
+      while (accMs >= STEP_MS && steps < 3) {
+        // 17,17,16 ms pattern averages exactly 60 Hz in integer ms.
+        ex.drop_game_step(handle, stepSeq % 3 === 2 ? 16 : 17);
+        stepSeq++;
+        accMs -= STEP_MS;
+        steps++;
+      }
+      if (steps === 3 && accMs >= STEP_MS) accMs = 0;
+      ex.drop_game_render(handle, fbPtr, fbW * fbH, fbW, fbH, fbW, 0);
+      blit();
+    } else {
+      ex.drop_game_render(handle, fbPtr, fbW * fbH, fbW, fbH, fbW,
+        Math.min(50, Math.round(frameMs)));
+      blit();
+    }
+    adaptQuality(performance.now() - t0, frameMs, ts);
+    updatePerf(ts);
+    if (!firstFrameDone) {
+      firstFrameDone = true;
+      loader.classList.add("done");
+      setTimeout(() => loader.remove(), 600);
+    }
+    if (ex.drop_game_state) {
+      const packed = ex.drop_game_state(handle) >>> 0;
+      if (packed !== gameState) {
+        const prev = gameState; gameState = packed;
+        const st = packed & 15, zone = (packed >> 4) & 15;
+        const dew = (packed >> 8) & 255, chk = (packed >> 16) & 255;
+        const resp = (packed >> 24) & 255;
+        restartBtn.classList.toggle("show", st === 2);
+        hudEl.style.opacity = st === 0 ? "1" : "0";
+        document.body.classList.toggle("card", st === 0 || st === 2);
+        document.body.classList.toggle("playing", st === 1 || st === 3);
+        pauseBtn.textContent = st === 3 ? "▶" : "⏸";
+        pauseBtn.setAttribute("aria-pressed", st === 3 ? "true" : "false");
+        if (window.DropAudio && prev >= 0) {
+          const pst = prev & 15, pzone = (prev >> 4) & 15;
+          const pdew = (prev >> 8) & 255, pchk = (prev >> 16) & 255;
+          const presp = (prev >> 24) & 255;
+          if (dew > pdew) DropAudio.event("dew");
+          if (chk > pchk) DropAudio.event("checkpoint");
+          if (resp > presp) DropAudio.event("respawn");
+          if (zone !== pzone) DropAudio.setZone(zone);
+          if (st === 2 && pst !== 2) DropAudio.event("win");
+          if (st === 1 && pst === 0) DropAudio.event("splash");
+        }
+      }
+    }
+  } catch (e) { showErr(e); ex = null; }
+}
+
+// --- Input: down/up immediate, moves coalesced to one per rAF ----------
+function toGame(e) {
+  const r = canvasRect || canvas.getBoundingClientRect();
+  return [Math.round((e.clientX - r.left) / r.width * fbW),
+          Math.round((e.clientY - r.top) / r.height * fbH)];
+}
+function sendTouch(id, x, y, phase) {
+  if (ex) ex.drop_game_touch(handle, id, x, y, phase, fbW, fbH);
+}
+const pendingMoves = new Map();
+function applyPendingMoves() {
+  if (!pendingMoves.size) return;
+  for (const [id, p] of pendingMoves) sendTouch(id, p[0], p[1], 2);
+  pendingMoves.clear();
+}
+canvas.addEventListener("pointerdown", e => {
+  canvas.setPointerCapture(e.pointerId);
+  const [x, y] = toGame(e); sendTouch(e.pointerId % 100000, x, y, 1);
+});
+canvas.addEventListener("pointermove", e => {
+  if (!e.buttons && e.pointerType === "mouse") return;
+  pendingMoves.set(e.pointerId % 100000, toGame(e));
+});
+for (const t of ["pointerup", "pointercancel"]) {
+  canvas.addEventListener(t, e => {
+    pendingMoves.delete(e.pointerId % 100000);
+    const [x, y] = toGame(e); sendTouch(e.pointerId % 100000, x, y, 0);
+  });
+}
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
+document.addEventListener("gesturestart", e => e.preventDefault());
+document.addEventListener("dblclick", e => e.preventDefault());
+document.addEventListener("contextmenu", e => e.preventDefault());
+window.addEventListener("wheel", e => { if (e.ctrlKey) e.preventDefault(); },
+  { passive: false });
+for (const t of ["resize", "orientationchange"])
+  window.addEventListener(t, () => { layoutDirty = true; });
+if (window.visualViewport)
+  window.visualViewport.addEventListener("resize", () => { layoutDirty = true; });
+window.addEventListener("scroll", () => {
+  if (canvasRect) canvasRect = canvas.getBoundingClientRect();
+}, { passive: true });
+
+// --- Buttons ------------------------------------------------------------
+const jumpCenter  = () => [Math.round(fbW * 0.82),  Math.round(fbH * 0.84)];
+const pauseCenter = () => [Math.round(fbW * 0.93),  Math.round(fbH * 0.055)];
+function pressSynthetic(id, center, phase) {
+  if (id === 900003 && phase === 1 && window.DropAudio) DropAudio.event("jump");
+  if (!ex || !fbW) return;
+  const [x, y] = center();
+  sendTouch(id, x, y, phase);
+}
+function bindMomentary(btn, id, center) {
+  btn.addEventListener("pointerdown", e => {
+    e.preventDefault(); e.stopPropagation();
+    btn.setPointerCapture(e.pointerId);
+    btn.classList.add("held");
+    pressSynthetic(id, center, 1);
+  });
+  for (const t of ["pointerup", "pointercancel"]) {
+    btn.addEventListener(t, e => {
+      e.preventDefault(); e.stopPropagation();
+      btn.classList.remove("held");
+      pressSynthetic(id, center, 0);
+      btn.blur();
+    });
+  }
+  btn.addEventListener("contextmenu", e => e.preventDefault());
+}
+bindMomentary(jumpBtn, 900003, jumpCenter);
+bindMomentary(pauseBtn, 900004, pauseCenter);
+
+const fsSupported = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+if (!fsSupported) { fsBtn.style.display = "none"; document.body.classList.add("no-fs"); }
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+function syncFullscreen() {
+  const on = !!fsElement();
+  document.body.classList.toggle("is-fs", on);
+  fsBtn.textContent = on ? "🗗" : "⛶";
+  fsBtn.setAttribute("aria-label", on ? "خروج از تمام‌صفحه" : "تمام‌صفحه");
+  layoutDirty = true;
+  setTimeout(() => { layoutDirty = true; }, 350);
+}
+fsBtn.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); });
+fsBtn.addEventListener("click", async () => {
+  try {
+    if (fsElement()) {
+      await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      const el = document.documentElement;
+      await (el.requestFullscreen
+        ? el.requestFullscreen({ navigationUI: "hide" })
+        : el.webkitRequestFullscreen());
+      if (screen.orientation && screen.orientation.lock)
+        screen.orientation.lock("portrait").catch(() => {});
+    }
+  } catch (_) { /* user gesture / platform refusal: stay windowed */ }
+  fsBtn.blur();
+});
+for (const t of ["fullscreenchange", "webkitfullscreenchange"])
+  document.addEventListener(t, syncFullscreen);
+
+restartBtn.addEventListener("click", () => {
+  if (!ex) return;
+  ex.drop_game_destroy(handle);
+  handle = ex.drop_game_create();
+  keys.clear(); kbJoy = false; kbCam = false;
+  lastTs = 0; accMs = 0; gameState = -1;
+  restartBtn.classList.remove("show");
+  restartBtn.blur();
+});
+
+// --- Keyboard bonus ------------------------------------------------------
+const keys = new Set();
+let kbJoy = false, kbCam = false, camX = 0, camY = 0;
+function joyBase() { return [fbW * 0.23, fbH * 0.84, Math.min(fbW, fbH) * 0.145]; }
+function updateKeyboard() {
+  const dx = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
+  const dy = (keys.has("s") ? 1 : 0) - (keys.has("w") ? 1 : 0);
+  const [bx, by, r] = joyBase();
+  if (dx || dy) {
+    const m = Math.hypot(dx, dy);
+    const x = Math.round(bx + dx / m * r), y = Math.round(by + dy / m * r);
+    sendTouch(900001, x, y, kbJoy ? 2 : 1); kbJoy = true;
+  } else if (kbJoy) { sendTouch(900001, Math.round(bx), Math.round(by), 0); kbJoy = false; }
+}
+function arrowStep() {
+  const dx = (keys.has("arrowright") ? 14 : 0) - (keys.has("arrowleft") ? 14 : 0);
+  const dy = (keys.has("arrowdown") ? 14 : 0) - (keys.has("arrowup") ? 14 : 0);
+  if (dx || dy) {
+    if (!kbCam) { camX = Math.round(fbW * 0.75); camY = Math.round(fbH * 0.5);
+      sendTouch(900002, camX, camY, 1); kbCam = true; }
+    camX += dx; camY += dy;
+    sendTouch(900002, camX, camY, 2);
+  } else if (kbCam) { sendTouch(900002, camX, camY, 0); kbCam = false; }
+}
+let spaceDown = false;
+window.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"].includes(k)) {
+    keys.add(k); updateKeyboard(); e.preventDefault();
+  } else if (e.code === "Space") {
+    e.preventDefault();
+    if (!e.repeat && !spaceDown) { spaceDown = true; jumpBtn.classList.add("held");
+      pressSynthetic(900003, jumpCenter, 1); }
+  } else if (e.code === "KeyP" || e.key === "Escape") {
+    if (!e.repeat) { pressSynthetic(900004, pauseCenter, 1);
+                     pressSynthetic(900004, pauseCenter, 0); }
+  } else if (e.code === "KeyR" && restartBtn.classList.contains("show")) {
+    restartBtn.click();
+  }
+});
+window.addEventListener("keyup", e => {
+  keys.delete(e.key.toLowerCase()); updateKeyboard();
+  if (e.code === "Space") { spaceDown = false; jumpBtn.classList.remove("held");
+    pressSynthetic(900003, jumpCenter, 0); }
+});
+window.addEventListener("blur", () => {
+  keys.clear(); updateKeyboard();
+  if (spaceDown) { spaceDown = false; jumpBtn.classList.remove("held");
+    pressSynthetic(900003, jumpCenter, 0); }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && gameState === 1) {
+    pressSynthetic(900004, pauseCenter, 1);
+    pressSynthetic(900004, pauseCenter, 0);
+  }
+  if (!document.hidden) { lastTs = 0; accMs = 0; }
+});
+
+layout(); // size canvas + place overlays before wasm arrives (loader covers)
+(async () => {
+  try {
+    setLoadStatus("در حال دانلود بازی… 💧");
+    const resp = await fetch("drop_world.wasm");
+    if (!resp.ok) throw new Error("wasm fetch " + resp.status);
+    const bytes = await resp.arrayBuffer();
+    setLoadStatus("قطره داره بیدار می‌شه… 🌊");
+    const { instance } = await WebAssembly.instantiate(bytes, {
+      env: { drop_native_on_create: () => {} }
+    });
+    ex = instance.exports;
+    if (ex.__wasm_call_ctors) ex.__wasm_call_ctors();
+    handle = ex.drop_game_create();
+    try {
+      const q = new URLSearchParams(location.search);
+      const zones = { plain: [8, -8, 1], desert: [10, -100, 1], forest: [6, -180, 1],
+        hills: [10, -260, 1], beach: [4, -322, 1], sea: [0, -348, 1], ending: [0, -356, 2] };
+      const z = zones[q.get("zone")];
+      if (z && ex.drop_game_teleport) ex.drop_game_teleport(handle, z[0], z[1], z[2]);
+      else if (q.has("y") && ex.drop_game_teleport)
+        ex.drop_game_teleport(handle, parseInt(q.get("x") || "0", 10),
+          parseInt(q.get("y"), 10), parseInt(q.get("state") || "1", 10));
+    } catch (e) { /* QA hook is optional */ }
+    adaptStart = performance.now();
+    lastTierChange = adaptStart;
+    ensureFramebuffer();
+    requestAnimationFrame(frame);
+    window.__dropWorldReady = true;
+  } catch (e) { showErr(e); }
+})();
+</script>
+<script>
+// Drop World audio: procedural WebAudio music + SFX. No assets.
+// API: window.DropAudio = { init, event, setZone, toggleMute, sfxJump, ... }
+(() => {
+"use strict";
+const ZONES = [ // root=MIDI, bpm, pluck density, wave-noise level
+  { root: 60, bpm: 72, density: 0.50, wave: 0    }, // 0 plain  C4
+  { root: 62, bpm: 64, density: 0.34, wave: 0    }, // 1 desert D4
+  { root: 57, bpm: 68, density: 0.58, wave: 0.015}, // 2 forest A3
+  { root: 55, bpm: 76, density: 0.62, wave: 0    }, // 3 hills  G3
+  { root: 65, bpm: 70, density: 0.48, wave: 0.05 }, // 4 beach  F4
+  { root: 60, bpm: 62, density: 0.42, wave: 0.12 }, // 5 sea    C4
+];
+const PENTA  = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+const CHORDS = [[0,4,7], [-3,0,4], [-7,-3,0], [-5,-1,2]]; // I vi IV V
+const freq = m => 440 * Math.pow(2, (m - 69) / 12);
+let ctx = null, master, musicBus, sfxBus, padBus, delaySend, noiseBuf;
+let waveGain = null, waveLfoDepth = null, btn = null;
+let zone = 0, step = 0, nextNote = 0, melody = 4, muted = false;
+try { muted = localStorage.getItem("dropWorldMuted") === "1"; } catch (e) {}
+function ensureCtx() { // must be called from a user gesture the first time
+  if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ctx = new AC();
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -18; comp.ratio.value = 6; comp.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9; master.connect(comp);
+  musicBus = ctx.createGain(); musicBus.gain.value = 0.5;  musicBus.connect(master);
+  sfxBus   = ctx.createGain(); sfxBus.gain.value   = 0.9;  sfxBus.connect(master);
+  padBus = ctx.createBiquadFilter(); padBus.type = "lowpass";
+  padBus.frequency.value = 900; padBus.connect(musicBus);
+  const delay = ctx.createDelay(1); delay.delayTime.value = 0.38;
+  const fb = ctx.createGain(); fb.gain.value = 0.32;
+  const damp = ctx.createBiquadFilter(); damp.type = "lowpass"; damp.frequency.value = 1800;
+  delaySend = ctx.createGain(); delaySend.gain.value = 0.35;
+  delaySend.connect(delay); delay.connect(damp); damp.connect(fb); fb.connect(delay);
+  const wet = ctx.createGain(); wet.gain.value = 0.5;
+  delay.connect(wet); wet.connect(musicBus);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  // Looping waves: filtered noise, slow LFO on gain (level set by zone).
+  const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 480;
+  waveGain = ctx.createGain(); waveGain.gain.value = ZONES[zone].wave;
+  src.connect(lp); lp.connect(waveGain); waveGain.connect(master); src.start();
+  const lfo = ctx.createOscillator(); lfo.frequency.value = 0.08;
+  waveLfoDepth = ctx.createGain(); waveLfoDepth.gain.value = ZONES[zone].wave * 0.6;
+  lfo.connect(waveLfoDepth); waveLfoDepth.connect(waveGain.gain); lfo.start();
+  nextNote = ctx.currentTime + 0.1;
+  setInterval(scheduler, 90); scheduler();
+}
+const ready = () => ctx && ctx.state === "running";
+function tone(type, f0, f1, delay, dur, vol, dest, detune, attack) {
+  if (!ready()) return;
+  const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.detune.value = detune || 0;
+  o.frequency.setValueAtTime(Math.max(20, f0), t);
+  if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  const a = attack || 0.01;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + a);
+  if (dur > a + 0.3) g.gain.setValueAtTime(vol, t + dur - 0.25); // hold, then release
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(dest || sfxBus); o.start(t); o.stop(t + dur + 0.05);
+}
+function noise(delay, dur, vol, f0, f1, type) {
+  if (!ready()) return;
+  const t = ctx.currentTime + delay, s = ctx.createBufferSource();
+  s.buffer = noiseBuf; s.loop = true;
+  const flt = ctx.createBiquadFilter(); flt.type = type || "lowpass"; flt.Q.value = 0.6;
+  flt.frequency.setValueAtTime(f0, t);
+  flt.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(flt); flt.connect(g); g.connect(sfxBus); s.start(t); s.stop(t + dur + 0.05);
+}
+function pluck(f, delay, vol) {
+  const bus = ctx.createGain(); bus.connect(musicBus); bus.connect(delaySend);
+  tone("sine", f, f, delay, 1.1, vol, bus);
+  tone("triangle", f * 2, f * 2, delay, 0.35, vol * 0.35, bus);
+}
+function pad(chord, delay, dur, vol) {
+  for (const n of chord) {
+    const f = freq(ZONES[zone].root - 12 + n);
+    tone("triangle", f, f, delay, dur, vol, padBus, -5, 1.1);
+    tone("triangle", f, f, delay, dur, vol, padBus,  5, 1.1);
+  }
+}
+function scheduleStep(s, t) {
+  const z = ZONES[zone], delay = Math.max(0, t - ctx.currentTime);
+  const beat = s % 8, chord = CHORDS[Math.floor(s / 8) % 4];
+  if (beat === 0) pad(chord, delay, 240 / z.bpm + 0.4, 0.045);
+  if (beat === 0 || beat === 4)
+    tone("sine", freq(z.root - 12 + chord[0]), 0, delay, 1.4, 0.055, musicBus);
+  if (Math.random() < z.density) {
+    melody += [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)];
+    melody = Math.max(0, Math.min(PENTA.length - 1, melody));
+    pluck(freq(z.root + PENTA[melody]), delay, beat % 2 ? 0.09 : 0.12);
+  }
+}
+function scheduler() {
+  if (!ctx) return;
+  if (nextNote < ctx.currentTime - 0.1) nextNote = ctx.currentTime + 0.05; // tab was asleep
+  while (nextNote < ctx.currentTime + 0.35) {
+    scheduleStep(step, nextNote);
+    nextNote += 30 / ZONES[zone].bpm; step++; // 8th notes
+  }
+}
+// --- SFX (all synthesized, safe to call before start: they no-op) ---
+function sfxJump() { tone("sine",340,760,0,0.22,0.16); tone("triangle",680,1180,0.02,0.16,0.045); }
+function sfxDew() { tone("sine",1318,1318,0,0.35,0.11); tone("sine",1760,1760,0.07,0.4,0.09);
+  tone("sine",2637,2637,0.07,0.25,0.025); }
+function sfxSplash() {
+  noise(0, 0.45, 0.2, 1000, 280);
+  noise(0.03, 0.3, 0.07, 2000, 600, "bandpass");
+  tone("sine", 720, 380, 0.08, 0.14, 0.045);
+  tone("sine", 920, 450, 0.17, 0.14, 0.035);
+}
+function sfxCheckpoint() {
+  [659, 784, 988, 1319].forEach((f, i) => {
+    tone("triangle", f, f, i * 0.11, 0.8, 0.1);
+    tone("sine", f * 2, f * 2, i * 0.11, 0.5, 0.03);
+  });
+  if (ready()) pad(CHORDS[0], 0, 1.8, 0.05);
+}
+function sfxHurt() { tone("triangle",240,105,0,0.28,0.15); tone("square",120,70,0,0.22,0.035);
+  noise(0,0.12,0.045,600,200); }
+function sfxWin() {
+  [523, 659, 784, 1047, 1319, 1568].forEach((f, i) =>
+    tone("triangle", f, f, i * 0.13, 0.9, 0.12));
+  [523, 659, 784, 1047].forEach(f => tone("sine", f, f, 0.85, 2.4, 0.06, musicBus, 0, 0.3));
+  noise(0.8, 0.7, 0.14, 900, 300);
+  setZone(5);
+}
+const EVENTS = { jump: sfxJump, dew: sfxDew, collect: sfxDew, splash: sfxSplash,
+  land: sfxSplash, respawn: sfxSplash, checkpoint: sfxCheckpoint,
+  puddle: sfxCheckpoint, hurt: sfxHurt, death: sfxHurt, win: sfxWin };
+function event(name) {
+  if (name && typeof name === "object") name = name.type || name.name;
+  const fn = EVENTS[name]; if (fn) fn();
+}
+function setZone(z) {
+  zone = Math.max(0, Math.min(ZONES.length - 1, Math.round(z) || 0));
+  if (ctx && waveGain) {
+    const t = ctx.currentTime, w = ZONES[zone].wave;
+    waveGain.gain.setTargetAtTime(w, t, 1.2);
+    waveLfoDepth.gain.setTargetAtTime(w * 0.6, t, 1.2);
+  }
+  return zone;
+}
+function updateBtn() {
+  if (!btn) return;
+  btn.textContent = muted ? "🔇" : "🔊";
+  btn.setAttribute("aria-label", muted ? "صدا خاموش است" : "صدا روشن است");
+  btn.setAttribute("aria-pressed", String(muted));
+}
+function toggleMute() {
+  muted = !muted;
+  try { localStorage.setItem("dropWorldMuted", muted ? "1" : "0"); } catch (e) {}
+  if (ctx) master.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime, 0.05);
+  updateBtn();
+  return muted;
+}
+function drainEvents() { // coordinator may push strings/{type}/{zone} here
+  const q = window.__dropEvents;
+  if (!Array.isArray(q) || !q.length) return;
+  for (const it of q.splice(0, q.length)) {
+    if (typeof it === "string") event(it);
+    else if (it) { if (it.zone != null) setZone(it.zone); event(it); }
+  }
+}
+function init() {
+  if (btn) return api;
+  btn = document.createElement("button");
+  btn.type = "button"; btn.id = "drop-audio-btn"; btn.className = "ctl";
+  // Position/size/glass come from CSS (#drop-audio-btn + --rail-* vars).
+  btn.addEventListener("pointerdown", e => e.stopPropagation());
+  btn.addEventListener("click", e => { e.stopPropagation(); toggleMute(); if (!muted) ensureCtx(); });
+  document.body.appendChild(btn); updateBtn();
+  const gesture = e => { if (e.target !== btn) ensureCtx(); };
+  window.addEventListener("pointerdown", gesture);
+  window.addEventListener("touchend", gesture);
+  window.addEventListener("keydown", e => {
+    if (e.key.toLowerCase() === "m") { toggleMute(); if (!muted) ensureCtx(); }
+    else ensureCtx();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend(); else ctx.resume();
+  });
+  setInterval(drainEvents, 60);
+  return api;
+}
+const api = { init, event, setZone, toggleMute,
+  sfxJump, sfxDew, sfxSplash, sfxCheckpoint, sfxHurt, sfxWin };
+window.DropAudio = api;
+Object.assign(window, { sfxJump, sfxDew, sfxSplash, sfxCheckpoint, sfxHurt, sfxWin });
+if (document.readyState === "loading")
+  document.addEventListener("DOMContentLoaded", init);
+else init();
+})();
+</script>
+</body>
+</html>

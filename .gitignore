@@ -1,0 +1,29 @@
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/drop_world
+
+# secrets / signing — never commit
+*.keystore
+*.jks
+*.idsig
+
+# build artifacts
+build/
+web/dist/
+web/drop_world.wasm
+web/blood/main.blood
+*.apk
+*.so
+preview.png
+web/screenshot-*.png
+
+# agent work / QA dumps
+work/
+__pycache__/
+node_modules/
