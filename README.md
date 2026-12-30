@@ -66,6 +66,23 @@ Gentle joystick pressure = a slow creep; full pressure = flow.
 - 🎵 **Procedural audio** — WebAudio music and effects, synthesized live.
 - 🧭 **Forgiving adventure** — 36 dew drops, 5 puddle checkpoints, compass,
   minimap, story cards per zone, celebration ending with your stats.
+- 🏁 **Race to the Sea** — 3-2-1-GO countdown, race clock, split times
+  against par (5:00), gold/silver/bronze medals, best time + ghost of your
+  best run saved locally. Reaching the water is earned.
+- 🚧 **Obstacles & hazards** — rolling boulders, swinging logs, windmill
+  and sail gates, sun-ray heat zones, hot sand, thorn bushes, falling
+  rocks with warning shadows, river whirlpools.
+- 🌦️ **Wind & weather** — gusts that push you sideways, rain showers that
+  restore moisture, desert dust devils.
+- 🛝 **Terrain challenges** — slope chutes, narrow log bridges, jump pads,
+  mud that slows you, slick rocks that glide.
+- ✨ **Combos & power-ups** — dew combo multiplier and score, 6 golden dew,
+  zone stars; shade shield, speed splash, dew magnet, moisture flask and
+  slow-motion pickups.
+- 🐝 **Critters** — a sun sprite that hunts you in the desert, thirsty
+  beetles in the forest, swooping birds over hills and beach.
+- 🦋 **Living detail** — butterflies, circling birds, leaping fish,
+  fireflies, swaying flowers, shells and reeds everywhere.
 - 📱 **Web only, phone-first** — adaptive GPU render scale, `?perf=1`
   shows FPS, internal resolution and Blood frame cost.
 
@@ -79,7 +96,7 @@ the GPU paints.**
 
 
 ```text
-┌─────────────────────────────┐   40-number scene buffer    ┌──────────────────────┐
+┌─────────────────────────────┐   128-number scene buffer    ┌──────────────────────┐
 │  Blood (wasm)               │ ───────────────────────────▶ │  Browser (WebGL2)    │
 │  logic · fluid physics      │   drop_game_scene()          │  sky · terrain       │
 │  camera · moisture · dew    │   ~0.01–0.1 ms / frame       │  water · droplet     │
@@ -87,12 +104,14 @@ the GPU paints.**
 └─────────────────────────────┘                              └──────────────────────┘
 ```
 
-- `main.blood` — the whole game brain in Blood (~10,500 lines), compiled to
+- `main.blood` — the whole game brain in Blood (~14,700 lines), compiled to
   WebAssembly. It shades **zero pixels**.
 - `web/gl/` — WebGL2 renderer modules: `terrain.js` (sky & procedural
   ground), `water.js` (river, sea, transparent droplet), `props.js`
   (instanced pines, cacti, rocks, palms, particles), `hud.js` (glass HUD),
-  `common.js` (math, world, atmosphere).
+  `common.js` (math, world, atmosphere), plus the race-expansion modules:
+  `race.js`, `obstacles.js`, `hazards.js`, `weather.js`, `challenge.js`,
+  `combos.js`, `powerups.js`, `critters.js`, `life.js`, `feedback.js`.
 - `web/index.html` — thin browser host: canvas, touch/keyboard, audio, UX.
 - If WebGL2 is unavailable, the old software renderer is the fallback
   (`?soft=1` forces it).
@@ -105,7 +124,9 @@ checkpoints, HUD, compass/minimap, story, particles, sky, props, audio,
 web UX, Android (since deprecated), performance, QA and balance — merged
 fast by a coordinator who judged every merge by screenshot. Later passes
 added realistic graphics (12 agents), ten self-directed realism stages, a
-fluid droplet, and the WebGL2 rewrite.
+fluid droplet, and the WebGL2 rewrite. A later pass by **10 more agents**
+added the race mode, obstacles, hazards, weather, terrain challenges,
+combos, power-ups, critters, living detail and race feedback/audio.
 
 
 ## 🛠️ Build & run
@@ -113,7 +134,7 @@ fluid droplet, and the WebGL2 rewrite.
 Requires [Blood](https://github.com/anomalyco/blood) (`~/.blood/bin/blood`).
 
 ```sh
-# tests (79/79, incl. an automated full playthrough to the sea)
+# tests (145/145, incl. an automated full playthrough to the sea)
 ~/.blood/bin/blood test && ~/.blood/bin/blood check && ~/.blood/bin/blood lint
 
 # build the web version (Blood -> WebAssembly + web/dist)

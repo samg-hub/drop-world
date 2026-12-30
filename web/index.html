@@ -61,7 +61,11 @@
     touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab; }
   #game:active { cursor:grabbing; }
   #hudCanvas { position:fixed; top:0; left:50%; transform:translateX(-50%);
+    display:block; z-index:3; pointer-events:none; }
+  #fxCanvas { position:fixed; top:0; left:50%; transform:translateX(-50%);
     display:block; z-index:2; pointer-events:none; }
+  #raceCanvas { position:fixed; top:0; left:50%; transform:translateX(-50%);
+    display:block; z-index:4; pointer-events:none; }
   body.gl2 #jumpBtn { display:none !important; } /* HUD canvas draws it */
   body.is-fs #game { box-shadow:none; }
 
@@ -196,7 +200,9 @@
 </head>
 <body>
 <canvas id="game"></canvas>
+<canvas id="fxCanvas"></canvas>
 <canvas id="hudCanvas"></canvas>
+<canvas id="raceCanvas"></canvas>
 <div id="hud">
   <div class="title">💧 Drop World: Journey to the Sea</div>
   
@@ -223,6 +229,16 @@ import { createTerrain } from "./gl/terrain.js";
 import { createWater } from "./gl/water.js";
 import { createProps } from "./gl/props.js";
 import { createHud } from "./gl/hud.js";
+import { createRace } from "./gl/race.js";
+import { createObstacles } from "./gl/obstacles.js";
+import { createHazards } from "./gl/hazards.js";
+import { createWeather } from "./gl/weather.js";
+import { createChallenge } from "./gl/challenge.js";
+import { createCombos } from "./gl/combos.js";
+import { createPowerups } from "./gl/powerups.js";
+import { createCritters } from "./gl/critters.js";
+import { createLife } from "./gl/life.js";
+import { createFeedback, shakeOffset, audioState } from "./gl/feedback.js";
 "use strict";
 // Drop World web host (perf architecture, 2026-12-30):
 // Blood simulates + software-renders at a low internal resolution;
@@ -314,6 +330,9 @@ function adaptQuality(workMs, frameMs, now) {
 // display size (DPR capped at 2); GPU does the upscale + mild sharpen.
 let gl = null, glTex = null, glProg = null, glSharpen = null, glTexel = null;
 let gl2 = null, terrain = null, water = null, props = null, hud = null;
+let race = null, obstacles = null, hazards = null, weather = null,
+  challenge = null, combos = null, powerups = null, critters = null,
+  life = null, feedback = null, prevScene = null;
 let scenePtr = 0, sceneView = null, bloodMsEma = 0;
 const GL_SCALES = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.0];
 let ctx2d = null, imageData = null, glLost = false, softwareGL = false;
@@ -430,8 +449,10 @@ function layout() {
   const dpr = Math.min(window.devicePixelRatio || 1, softwareGL ? 1 : 2);
   const bw = Math.round(dispW * dpr * (gl2 ? GL_SCALES[qTier] : 1));
   const bh = Math.round(dispH * dpr * (gl2 ? GL_SCALES[qTier] : 1));
-  const hc = document.getElementById("hudCanvas");
-  hc.style.width = dispW + "px"; hc.style.height = dispH + "px";
+  for (const id of ["hudCanvas", "fxCanvas", "raceCanvas"]) {
+    const hc = document.getElementById(id);
+    hc.style.width = dispW + "px"; hc.style.height = dispH + "px";
+  }
   if (gl2) {
     if (canvas.width !== bw || canvas.height !== bh) {
       canvas.width = bw; canvas.height = bh;
@@ -541,6 +562,23 @@ function updatePerf(now) {
     "  blood " + s.bloodMs + "ms  " + s.renderer;
 }
 
+// Scene-edge audio: new race-expansion events from scene indices.
+function sceneAudioEdges(sc) {
+  if (!window.DropAudio) { prevScene = null; return; }
+  const p = prevScene;
+  if (p && sc[19] === 1) {
+    const ev = DropAudio.event;
+    if (sc[48] > 0.55 && p[48] <= 0.55) ev("hit");
+    if (sc[65] > p[65]) ev("golden");
+    else if (sc[62] > p[62] && sc[62] >= 3) ev("combo", sc[62]);
+    if (sc[91] !== p[91]) ev("powerup");
+    if (sc[56] > 0.5 && p[56] <= 0.5) ev("rain");
+    if (sc[60] > 0.8 && p[60] <= 0.8) ev("pad");
+    if (DropAudio.setIntensity) DropAudio.setIntensity(audioState(sc));
+  }
+  prevScene = Float32Array.from(sc);
+}
+
 // --- WebGL2 painter: Blood simulates, GPU draws (Apogee pattern) -------
 const _view = new Float32Array(16), _proj = new Float32Array(16);
 function drawGL() {
@@ -548,13 +586,31 @@ function drawGL() {
     terrain = createTerrain(gl2, C);
     props = createProps(gl2, C);
     water = createWater(gl2, C);
+    obstacles = createObstacles(gl2, C);
+    hazards = createHazards(gl2, C);
+    weather = createWeather(gl2, C);
+    challenge = createChallenge(gl2, C);
+    combos = createCombos(gl2, C);
+    powerups = createPowerups(gl2, C);
+    critters = createCritters(gl2, C);
+    life = createLife(gl2, C);
     hud = createHud(document.getElementById("hudCanvas"));
+    feedback = createFeedback(document.getElementById("fxCanvas"), { clear: true });
+    race = createRace(document.getElementById("raceCanvas"), {
+      onEvent: (name, data) => {
+        if (!window.DropAudio) return;
+        if (name === "race_count") DropAudio.event("countdown", data && data.n);
+        else if (name === "race_go") DropAudio.event("go");
+        else if (name === "race_split") DropAudio.event("split");
+        else if (name === "race_medal") DropAudio.event("medal", data && data.medal);
+      },
+    });
   }
-  if (!scenePtr) scenePtr = ex.blood_alloc(40 * 4, 16) >>> 0;
-  const n = ex.drop_game_scene(handle, scenePtr, 40);
-  if (n !== 40) throw new Error("drop_game_scene returned " + n);
+  if (!scenePtr) scenePtr = ex.blood_alloc(128 * 4, 16) >>> 0;
+  const n = ex.drop_game_scene(handle, scenePtr, 128);
+  if (n !== 128) throw new Error("drop_game_scene returned " + n);
   if (!sceneView || sceneView.buffer !== ex.memory.buffer)
-    sceneView = new Float32Array(ex.memory.buffer, scenePtr, 40);
+    sceneView = new Float32Array(ex.memory.buffer, scenePtr, 128);
   const sc = sceneView;
   const px = sc[0], py = sc[1], yaw = sc[8], pitch = sc[9];
   const fx = Math.sin(yaw), fy = -Math.cos(yaw);
@@ -562,8 +618,9 @@ function drawGL() {
   const camX = px - fx * 8.5, camZ = py - fy * 8.5;
   const camY = Math.max(C.terrainHeight(camX, camZ), gy) + 4.4 - pitch * 6;
   const lookY = gy + 1.1 + pitch * 3;
-  C.mat4LookAt(_view, [camX, camY, camZ],
-    [px + fx * 6, lookY, py + fy * 6], [0, 1, 0]);
+  const shake = shakeOffset(sc, sc[21]);
+  C.mat4LookAt(_view, [camX + shake.x, camY + shake.y, camZ],
+    [px + fx * 6 + shake.x * 0.5, lookY + shake.y * 0.5, py + fy * 6], [0, 1, 0]);
   const aspect = canvas.width / Math.max(1, canvas.height);
   const fov = 1.05 - Math.min(0.08, sc[10] * 0.012);
   C.mat4Perspective(_proj, fov, aspect, 0.1, 420);
@@ -575,9 +632,22 @@ function drawGL() {
     camPos: [camX, camY, camZ], time: sc[21], quality };
   const only = new URLSearchParams(location.search).get("glonly");
   if (!only || only.includes("terrain")) terrain.draw(ctx);
+  if (!only || only.includes("challenge")) challenge.draw(ctx);
   if (!only || only.includes("props")) props.draw(ctx);
+  if (!only || only.includes("obstacles")) obstacles.draw(ctx);
+  if (!only || only.includes("critters")) critters.draw(ctx);
   if (!only || only.includes("water")) water.draw(ctx);
-  hud.draw(sc, dispW, dispH, Math.min(window.devicePixelRatio || 1, 2));
+  if (!only || only.includes("hazards")) hazards.draw(ctx);
+  if (!only || only.includes("weather")) weather.draw(ctx);
+  if (!only || only.includes("combos")) combos.draw(ctx);
+  if (!only || only.includes("powerups")) powerups.draw(ctx);
+  if (!only || only.includes("life")) life.draw(ctx);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  feedback.draw(sc, dispW, dispH, dpr, "under");
+  hud.draw(sc, dispW, dispH, dpr);
+  feedback.draw(sc, dispW, dispH, dpr, "over");
+  race.draw(sc, dispW, dispH, dpr);
+  sceneAudioEdges(sc);
 }
 
 // --- Main loop: fixed 60 Hz logic, one render per rAF ------------------
@@ -1009,12 +1079,76 @@ function sfxWin() {
   noise(0.8, 0.7, 0.14, 900, 300);
   setZone(5);
 }
+function sfxCountdown() { // 3-2-1 blip, deliberately plain vs the "go"
+  tone("square", 660, 660, 0, 0.13, 0.055);
+  tone("sine", 1320, 1320, 0, 0.1, 0.03);
+}
+function sfxGo() {
+  [660, 880, 1320].forEach((f, i) => tone("triangle", f, f, i * 0.07, 0.55, 0.13));
+  tone("sine", 2640, 2640, 0.14, 0.4, 0.035);
+  noise(0, 0.35, 0.05, 700, 2400, "bandpass"); // launch whoosh
+}
+function sfxCombo(n) { // pentatonic ladder: chain height = pitch height
+  const steps = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+  const k = steps[Math.max(0, Math.min(steps.length - 1, (n | 0) - 2))];
+  const f = 523.25 * Math.pow(2, k / 12);
+  tone("sine", f, f, 0, 0.32, 0.11);
+  tone("triangle", f * 2, f * 2, 0.03, 0.2, 0.04);
+}
+function sfxGolden() { // brighter/wider than sfxDew: E6 G6 B6 E7 sparkle
+  [1319, 1568, 1976, 2637].forEach((f, i) => {
+    tone("sine", f, f, i * 0.06, 0.7, 0.09);
+    tone("sine", f * 2, f * 2, i * 0.06, 0.3, 0.02);
+  });
+  noise(0.05, 0.4, 0.02, 6000, 9000, "highpass"); // shimmer
+}
+function sfxPowerup() {
+  tone("triangle", 440, 880, 0, 0.28, 0.12);
+  tone("sine", 660, 1320, 0.05, 0.3, 0.06);
+  tone("sine", 1760, 1760, 0.22, 0.45, 0.07); // landing ping
+}
+function sfxHit() { // obstacle thud; lower/drier than sfxHurt (240->105)
+  tone("sine", 160, 55, 0, 0.3, 0.18);
+  tone("square", 90, 60, 0, 0.16, 0.04);
+  noise(0, 0.14, 0.09, 900, 180); // crunch
+}
+function sfxRain() { // one-shot patter swell; loop level via setRain below
+  noise(0, 1.4, 0.07, 2600, 1600, "bandpass");
+  noise(0.15, 1.1, 0.045, 4200, 2800, "highpass");
+  [1175, 1568, 2093].forEach((f, i) => // droplet plinks
+    tone("sine", f, f * 0.8, 0.2 + i * 0.22, 0.25, 0.035));
+}
+function sfxMedal(tier) { // bronze 3 notes, silver 4, gold 6 + chord
+  const base = [523, 659, 784, 1047, 1319, 1568];
+  const n = tier >= 3 ? 6 : tier === 2 ? 4 : 3;
+  base.slice(0, n).forEach((f, i) => {
+    tone("triangle", f, f, i * 0.12, 0.9, 0.12);
+    tone("sine", f * 2, f * 2, i * 0.12, 0.45, 0.03);
+  });
+  if (tier >= 3) [523, 659, 784, 1047].forEach(f =>
+    tone("sine", f, f, 0.78, 2.2, 0.055, musicBus, 0, 0.25));
+  noise(0.1, 0.6, 0.04, 5000, 8000, "highpass"); // confetti sparkle
+}
+function sfxPad() { tone("sine",300,900,0,0.3,0.14); noise(0,0.25,0.05,600,2000,"bandpass"); }
+function sfxSplit() { tone("triangle",880,880,0,0.4,0.1); tone("sine",1320,1320,0.08,0.4,0.06); }
+let intensity = { danger: 0, race: 0, combo: 0 };
+function setIntensity(st) {
+  if (!st) return;
+  intensity = { danger: st.danger || 0, race: st.race || 0, combo: st.combo || 0 };
+  if (!ctx || !musicBus || !padBus) return;
+  const t = ctx.currentTime;
+  musicBus.gain.setTargetAtTime(0.5 * (1 - 0.45 * intensity.danger), t, 0.4);
+  padBus.frequency.setTargetAtTime(900 - 480 * intensity.danger + 500 * intensity.combo, t, 0.4);
+}
 const EVENTS = { jump: sfxJump, dew: sfxDew, collect: sfxDew, splash: sfxSplash,
   land: sfxSplash, respawn: sfxSplash, checkpoint: sfxCheckpoint,
-  puddle: sfxCheckpoint, hurt: sfxHurt, death: sfxHurt, win: sfxWin };
-function event(name) {
-  if (name && typeof name === "object") name = name.type || name.name;
-  const fn = EVENTS[name]; if (fn) fn();
+  puddle: sfxCheckpoint, hurt: sfxHurt, death: sfxHurt, win: sfxWin,
+  countdown: sfxCountdown, go: sfxGo, combo: sfxCombo, golden: sfxGolden,
+  powerup: sfxPowerup, hit: sfxHit, rain: sfxRain, medal: sfxMedal,
+  pad: sfxPad, split: sfxSplit };
+function event(name, value) {
+  if (name && typeof name === "object") { value = name.value; name = name.type || name.name; }
+  const fn = EVENTS[name]; if (fn) fn(value);
 }
 function setZone(z) {
   zone = Math.max(0, Math.min(ZONES.length - 1, Math.round(z) || 0));
@@ -1068,7 +1202,7 @@ function init() {
   setInterval(drainEvents, 60);
   return api;
 }
-const api = { init, event, setZone, toggleMute,
+const api = { init, event, setZone, toggleMute, setIntensity,
   sfxJump, sfxDew, sfxSplash, sfxCheckpoint, sfxHurt, sfxWin };
 window.DropAudio = api;
 Object.assign(window, { sfxJump, sfxDew, sfxSplash, sfxCheckpoint, sfxHurt, sfxWin });

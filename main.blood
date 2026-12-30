@@ -64,6 +64,116 @@ pub struct Game {
     pub dew_anim_t: f64 = 0.0
     pub dew_from_x: f64 = 0.0
     pub dew_from_y: f64 = 0.0
+    // --- race expansion 01-race.md ---
+    // Race-to-the-Sea (work/race/01-race.md): phase 0 countdown,
+    // 1 racing, 2 finished. Defaults are "racing" so direct Game{state:1}
+    // construction (tests/QA) is unchanged; reset_game arms the countdown.
+    pub race_phase: i64 = 1
+    pub countdown_t: f64 = -1.0
+    pub race_time_s: f64 = 0.0
+    pub race_split_idx: i64 = 0
+    pub race_split_delta_s: f64 = 0.0
+    pub race_medal: i64 = 0
+    // --- race expansion 02-obstacles.md ---
+    // Moving obstacles (race worker 02): hit flash/cooldown, slow, warning.
+    pub obstacle_hit_t: f64 = 0.0
+    pub obstacle_slow_t: f64 = 0.0
+    pub obstacle_near: f64 = 0.0
+    // --- race expansion 03-hazards.md ---
+    // Hazards race expansion (worker 3): scene indices 50-53.
+    pub hz_heat: f64 = 0.0
+    pub hz_whirl: f64 = 0.0
+    pub hz_rock_warn_x: f64 = 999.0
+    pub hz_danger: f64 = 0.0
+    pub hz_rock_stamp: i64 = -1
+    // --- race expansion 04-weather.md ---
+    // Wind & weather (race worker 04): applied wind push (m/s), rain
+    // intensity 0..1, dust-devil strength 0..1 and its push (m/s).
+    pub wind_x: f64 = 0.0
+    pub wind_y: f64 = 0.0
+    pub rain_t: f64 = 0.0
+    pub dust_t: f64 = 0.0
+    pub dust_push_x: f64 = 0.0
+    pub dust_push_y: f64 = 0.0
+    // --- race expansion 05-challenge.md ---
+    // Terrain challenge (race 05): surface speed factor + timers.
+    // surface_factor multiplies the joystick target speed in step();
+    // chal_lambda multiplies the velocity-chase rate (friction);
+    // slide_x/slide_y are the hills slope acceleration (m/s^2).
+    pub surface_factor: f64 = 1.0
+    pub mud_t: f64 = 0.0
+    pub pad_t: f64 = 0.0
+    pub slide_x: f64 = 0.0
+    pub slide_y: f64 = 0.0
+    pub chal_lambda: f64 = 1.0
+    pub chal_splash_slow_t: f64 = 0.0
+    pub chal_pad_cd: f64 = 0.0
+    pub chal_on_log: bool = false
+    pub chal_in_river: bool = false
+    pub chal_in_bridge: bool = false
+    pub chal_air: bool = false
+    // --- race expansion 06-combos.md ---
+    // Collectibles & combos (race 06)
+    pub combo: i64 = 0
+    pub combo_t: f64 = 0.0
+    pub combo_best: i64 = 0
+    pub combo_grace: bool = false
+    pub combo_seen_respawns: i64 = 0
+    pub score: i64 = 0
+    pub golden_count: i64 = 0
+    pub golden_mask: u64 = 0u64
+    pub zone_score_0: i64 = 0
+    pub zone_score_1: i64 = 0
+    pub zone_score_2: i64 = 0
+    pub zone_score_3: i64 = 0
+    pub zone_score_4: i64 = 0
+    // --- race expansion 07-powerups.md ---
+    // Power-ups (race worker 07): timers in seconds, 0 = inactive.
+    pub shield_t: f64 = 0.0
+    pub speed_t: f64 = 0.0
+    pub magnet_t: f64 = 0.0
+    pub slowmo_t: f64 = 0.0
+    pub flask_charges: i64 = 0
+    pub power_mask: u64 = 0u64
+    pub power_last_type: i64 = -1
+    pub power_pickup_t: f64 = 0.0
+    // Slow-motion contract: hazards/obstacles/critters/weather multiply
+    // their dt (or phase advance) by this; droplet/timers/race do not.
+    pub world_time_scale: f64 = 1.0
+    // --- race expansion 08-critters.md ---
+    // Critters (worker 08): sun sprite state + shared critter timers.
+    pub sun_x: f64 = -999.0
+    pub sun_y: f64 = -999.0
+    pub sun_active: f64 = 0.0
+    pub sun_rest_t: f64 = 0.0
+    pub sun_close_t: f64 = 0.0
+    pub critter_cd_t: f64 = 0.0
+    pub critter_slow_t: f64 = 0.0
+    pub critter_threat: f64 = 0.0
+    pub critter_event: i64 = 0
+    pub critter_event_seq: i64 = 0
+    pub critter_event_t: f64 = 0.0
+    // --- race expansion 09-life.md ---
+    pub ambient_life: f64 = 0.8
+    // --- race expansion 10-feedback.md ---
+    // Feedback overlay (worker 10): vignette/popup/shake, scene 80-83.
+    pub fb_vignette: f64 = 0.0
+    pub fb_popup_id: i64 = 0
+    pub fb_popup_t: f64 = 0.0
+    pub fb_popup_prio: i64 = 0
+    pub fb_shake: f64 = 0.0
+    pub fb_danger_cool: f64 = 0.0
+    pub fb_prev_combo: i64 = 0
+    pub fb_prev_golden: i64 = 0
+    pub fb_prev_split: i64 = -1
+    pub fb_prev_medal: i64 = 0
+    pub fb_prev_respawns: i64 = 0
+    pub fb_prev_flask: i64 = 0
+    pub fb_prev_power_mask: i64 = 0
+    pub fb_prev_moisture: f64 = 100.0
+    pub fb_prev_hit_t: f64 = 0.0
+    pub fb_prev_hurt_t: f64 = 0.0
+    pub fb_prev_rain_t: f64 = 0.0
 }
 
 // RGBA8888 packed for little-endian u32 stores: A<<24 | B<<16 | G<<8 | R.
@@ -273,6 +383,72 @@ priv fn reset_game(mut g: Game) {
     g.lean_v = 0.0
     g.grow_t = 0.0
     g.dew_anim_t = 0.0
+    race_reset(mut g)
+    g.obstacle_hit_t = 0.0
+    g.obstacle_slow_t = 0.0
+    g.obstacle_near = 0.0
+    g.surface_factor = 1.0
+    g.mud_t = 0.0
+    g.pad_t = 0.0
+    g.slide_x = 0.0
+    g.slide_y = 0.0
+    g.chal_lambda = 1.0
+    g.chal_splash_slow_t = 0.0
+    g.chal_pad_cd = 0.0
+    g.chal_on_log = false
+    g.chal_in_river = false
+    g.chal_in_bridge = false
+    g.chal_air = false
+    g.combo = 0
+    g.combo_t = 0.0
+    g.combo_best = 0
+    g.combo_grace = false
+    g.combo_seen_respawns = 0
+    g.score = 0
+    g.golden_count = 0
+    g.golden_mask = 0u64
+    g.zone_score_0 = 0
+    g.zone_score_1 = 0
+    g.zone_score_2 = 0
+    g.zone_score_3 = 0
+    g.zone_score_4 = 0
+    g.shield_t = 0.0
+    g.speed_t = 0.0
+    g.magnet_t = 0.0
+    g.slowmo_t = 0.0
+    g.flask_charges = 0
+    g.power_mask = 0u64
+    g.power_last_type = -1
+    g.power_pickup_t = 0.0
+    g.world_time_scale = 1.0
+    g.sun_x = -999.0
+    g.sun_y = -999.0
+    g.sun_active = 0.0
+    g.sun_rest_t = 0.0
+    g.sun_close_t = 0.0
+    g.critter_cd_t = 0.0
+    g.critter_slow_t = 0.0
+    g.critter_threat = 0.0
+    g.critter_event = 0
+    g.critter_event_t = 0.0
+    g.ambient_life = 0.8
+    g.fb_vignette = 0.0
+    g.fb_popup_id = 0
+    g.fb_popup_t = 0.0
+    g.fb_popup_prio = 0
+    g.fb_shake = 0.0
+    g.fb_danger_cool = 0.0
+    g.fb_prev_combo = 0
+    g.fb_prev_golden = 0
+    g.fb_prev_split = -1
+    g.fb_prev_medal = 0
+    g.fb_prev_respawns = 0
+    g.fb_prev_flask = 0
+    g.fb_prev_power_mask = 0
+    g.fb_prev_moisture = 100.0
+    g.fb_prev_hit_t = 0.0
+    g.fb_prev_hurt_t = 0.0
+    g.fb_prev_rain_t = 0.0
     g.screen_w = sw
     g.screen_h = sh
 }
@@ -367,11 +543,14 @@ pub fn step(mut g: Game, dt_ms: u32) {
     if g.msg_t > 0.0 {
         g.msg_t = std.num.max(g.msg_t - dt, 0.0)
     }
+    step_race_countdown(mut g, dt)
+    step_weather(mut g, dt)
+    step_challenge(mut g, dt)
     // Fluid movement: velocity chases the joystick target with smooth
     // acceleration and a watery glide on release / direction change.
     let target_vx: f64 = 0.0
     let target_vy: f64 = 0.0
-    if g.state == 1 && g.joy_id >= 0 {
+    if g.state == 1 && g.joy_id >= 0 && g.race_phase != 0 {
         let r = joy_radius(g)
         let jx = (g.joy_x - joy_base_x(g)) / r
         let jy = (g.joy_y - joy_base_y(g)) / r
@@ -381,21 +560,33 @@ pub fn step(mut g: Game, dt_ms: u32) {
             let nx = jx / mag
             let ny = jy / mag
             // Ease the stick curve so small pushes creep, full push flows.
-            let speed = 4.6 * clamped * (0.35 + 0.65 * clamped)
+            let speed = 4.6 * clamped * (0.35 + 0.65 * clamped) * g.surface_factor * power_speed_factor(g)
             target_vx = (forward_x(g) * -ny + right_x(g) * nx) * speed
             target_vy = (forward_y(g) * -ny + right_y(g) * nx) * speed
         }
+    }
+    if g.state == 1 {
+        target_vx += g.wind_x + g.dust_push_x
+        target_vy += g.wind_y + g.dust_push_y
     }
     let prev_vx = g.vel_x
     let prev_vy = g.vel_y
     let target_speed = std.f64.sqrt(target_vx * target_vx + target_vy * target_vy)
     let cur_speed = std.f64.sqrt(g.vel_x * g.vel_x + g.vel_y * g.vel_y)
     // Faster to start flowing than to stop: momentum carries the droplet.
-    let lambda = if target_speed > cur_speed { 5.2 } else { 3.4 }
+    let lambda = (if target_speed > cur_speed { 5.2 } else { 3.4 }) * g.chal_lambda
     let kk = dt * lambda / (1.0 + dt * lambda)
     g.vel_x += (target_vx - g.vel_x) * kk
     g.vel_y += (target_vy - g.vel_y) * kk
     if g.state == 1 {
+        g.vel_x += g.slide_x * dt
+        g.vel_y += g.slide_y * dt
+        let sp = std.f64.sqrt(g.vel_x * g.vel_x + g.vel_y * g.vel_y)
+        let cap = if g.pad_t > 0.0 { 7.2 } else { 6.6 }
+        if sp > cap {
+            g.vel_x = g.vel_x * cap / sp
+            g.vel_y = g.vel_y * cap / sp
+        }
         g.x += g.vel_x * dt
         g.y += g.vel_y * dt
     }
@@ -444,25 +635,33 @@ pub fn step(mut g: Game, dt_ms: u32) {
             g.ground_kind = 6
         }
         step_hazards(mut g, dt)
+        step_obstacles(mut g, dt)
         step_checkpoints(mut g)
+        step_powerups(mut g, dt)
         if in_puddle(g) {
             g.ground_kind = 7
         }
-        step_dew(mut g)
+        step_dew(mut g, dt)
+        step_weather_rain(mut g, dt)
         let before_respawns = g.respawns
         step_moisture(mut g, dt)
         if g.respawns != before_respawns {
             cam_snap(mut g)
         }
+        step_critters(mut g, dt)
         if g.y < -352.0 {
             g.state = 2
             g.state_t = 0.0
             g.finished_s = g.time_s
             g.splash_t = 1.0
             g.moisture = 100.0
+            g.world_time_scale = 1.0
         }
+        step_race(mut g, dt)
     }
     step_jump(mut g, dt)
+    step_life(mut g, dt)
+    step_feedback(mut g, dt)
     let speed_now = std.f64.sqrt(g.vel_x * g.vel_x + g.vel_y * g.vel_y)
     cam_step(mut g, dt, speed_now)
 }
@@ -668,7 +867,7 @@ pub fn game_state(handle: u64) -> u32 {
 // [-1, 1], 0 while the joystick is inactive. Returns 40 on success;
 // a buffer shorter than 40 is left untouched and returns 0.
 priv fn scene_write(g: Game, mut out: [f32]) -> u32 {
-    if out.len() < 40u64 {
+    if out.len() < 128u64 {
         return 0u32
     }
     let joy_active = g.joy_id >= 0
@@ -719,7 +918,69 @@ priv fn scene_write(g: Game, mut out: [f32]) -> u32 {
     out[37] = g.ground_kind.to_f64().to_f32()
     out[38] = g.walk.to_f32()
     out[39] = g.check_idx.to_f64().to_f32()
-    40u32
+    if out.len() >= 48u64 {
+        out[40] = g.countdown_t.to_f32()
+        out[41] = g.race_time_s.to_f32()
+        out[42] = g.race_split_idx.to_f64().to_f32()
+        out[43] = g.race_split_delta_s.to_f32()
+        out[44] = g.race_medal.to_f64().to_f32()
+        out[45] = g.race_phase.to_f64().to_f32()
+        out[46] = race_par_total().to_f32()
+        out[47] = 0.0f32
+    }
+    out[48] = g.obstacle_hit_t.to_f32()
+    out[49] = g.obstacle_near.to_f32()
+    out[50] = g.hz_heat.to_f32()
+    out[51] = g.hz_whirl.to_f32()
+    out[52] = g.hz_rock_warn_x.to_f32()
+    out[53] = g.hz_danger.to_f32()
+    out[54] = g.wind_x.to_f32()
+    out[55] = g.wind_y.to_f32()
+    out[56] = g.rain_t.to_f32()
+    out[57] = g.dust_t.to_f32()
+    if out.len() >= 62u64 {
+        out[58] = g.surface_factor.to_f32()
+        out[59] = g.mud_t.to_f32()
+        out[60] = g.pad_t.to_f32()
+        out[61] = g.slide_x.to_f32()
+    }
+    out[62] = g.combo.to_f64().to_f32()
+    out[63] = g.combo_t.to_f32()
+    out[64] = g.score.to_f64().to_f32()
+    out[65] = g.golden_count.to_f64().to_f32()
+    if out.len() > 70u64 {
+        out[66] = g.shield_t.to_f32()
+        out[67] = g.speed_t.to_f32()
+        out[68] = g.magnet_t.to_f32()
+        out[69] = g.slowmo_t.to_f32()
+        out[70] = g.flask_charges.to_f64().to_f32()
+    }
+    out[71] = g.sun_x.to_f32()
+    out[72] = g.sun_y.to_f32()
+    let (near_beetle_x, near_beetle_y, _near_beetle_d) = critter_nearest_beetle(g)
+    out[73] = near_beetle_x.to_f32()
+    out[74] = near_beetle_y.to_f32()
+    let (near_bird_x, near_bird_y, _near_bird_d, _near_bird_alt, _near_bird_swoop) =
+        critter_nearest_bird(g)
+    out[75] = near_bird_x.to_f32()
+    out[76] = near_bird_y.to_f32()
+    out[77] = g.critter_threat.to_f32()
+    if out.len() > 78u64 {
+        out[78] = g.ambient_life.to_f32()
+    }
+    out[80] = g.fb_vignette.to_f32()
+    out[81] = g.fb_popup_id.to_f64().to_f32()
+    out[82] = g.fb_popup_t.to_f32()
+    out[83] = g.fb_shake.to_f32()
+    out[84] = g.golden_mask.to_f64().to_f32()
+    out[85] = g.zone_score_0.to_f64().to_f32()
+    out[86] = g.zone_score_1.to_f64().to_f32()
+    out[87] = g.zone_score_2.to_f64().to_f32()
+    out[88] = g.zone_score_3.to_f64().to_f32()
+    out[89] = g.zone_score_4.to_f64().to_f32()
+    out[90] = g.combo_best.to_f64().to_f32()
+    out[91] = g.power_mask.to_f64().to_f32()
+    128u32
 }
 
 // Same [T] ABI as drop_game_render's px: JS passes (handle, ptr, len)
@@ -758,6 +1019,13 @@ pub fn game_teleport(handle: u64, x: i32, y: i32, state: u32) {
     if state == 2u32 {
         g.finished_s = 214.0
         g.dew_count = 27
+    }
+    race_sync_to_y(mut g)
+    if state == 2u32 {
+        g.race_phase = 2
+        g.race_time_s = g.finished_s
+        g.race_medal = race_medal_for(g.finished_s)
+        g.race_split_idx = 6
     }
     std.hot.box_put<Game>(handle, move g)
 }
@@ -1863,7 +2131,7 @@ priv fn drop3_eye(mut px: [u32], stride: i64, w: i64, h: i64, cx: i64, cy: i64, 
 }
 
 priv fn try_jump(mut g: Game) {
-    if g.state != 3 && g.jump_z <= 0.0 && g.jump_v == 0.0 {
+    if g.state != 3 && g.race_phase != 0 && g.jump_z <= 0.0 && g.jump_v == 0.0 {
         g.jump_v = 5.4
         g.wob_v = g.wob_v + 2.0
     }
@@ -2440,27 +2708,6 @@ priv fn dew_pos(k: i64) -> (f64, f64) {
 // Pickup check, once per step after movement. Radius 1.6m.
 // Sets the dew_mask bit, counts the drop, refills moisture (+18,
 // capped at 100) and triggers the splash timer.
-priv fn step_dew(mut g: Game) {
-    for k in 0..36 {
-        let bit = 1u64 << k
-        if (g.dew_mask & bit) == 0u64 {
-            let (dx, dy) = dew_pos(k.to_i64())
-            let ox = g.x - dx
-            let oy = g.y - dy
-            if ox * ox + oy * oy <= 2.56 {
-                g.dew_mask = g.dew_mask | bit
-                g.dew_count += 1
-                g.moisture = std.num.min(100.0, g.moisture + 18.0)
-                g.splash_t = 0.5
-                g.grow_t = 0.55
-                g.dew_anim_t = 0.45
-                g.dew_from_x = dx
-                g.dew_from_y = dy
-                g.wob_v = g.wob_v + 1.1
-            }
-        }
-    }
-}
 
 // Sparkling bobbing dew drops. Collected drops are hidden; only drops
 // within 60m ahead are drawn, far-to-near along the northbound route.
@@ -2590,7 +2837,9 @@ priv fn hazard_hot_sand_cell(tx: i64, ty: i64) -> (i64, f64, f64, f64) {
     let hash = hash2(tx + 31337, ty + 555557)
     let cx = tx.to_f64() * 11.0 + 3.5 + ((hash >> 8u64) % 100u64).to_f64() / 100.0 * 4.0
     let cy = ty.to_f64() * 11.0 + 3.5 + ((hash >> 16u64) % 100u64).to_f64() / 100.0 * 4.0
-    if cy <= -136.8 || cy >= -63.2 || ((hash >> 24u64) % 100u64) >= 34u64 {
+    let in_desert = cy > -136.8 && cy < -63.2
+    let in_beach = cy > -341.8 && cy < -303.2
+    if (!in_desert && !in_beach) || ((hash >> 24u64) % 100u64) >= 34u64 {
         (0, 0.0, 0.0, 0.0)
     } else if std.f64.abs(cx) > 84.0 || std.f64.abs(cx - hazard_river_x(cy)) < 10.6 {
         (0, 0.0, 0.0, 0.0)
@@ -2612,38 +2861,6 @@ priv fn hazard_hot_sand_at(wx: f64, wy: f64) -> bool {
 
 // dt in seconds. Call after movement + base ground_kind, before moisture
 // drain. Owns the hurt_t decay; sets ground_kind = 8 on hot sand.
-priv fn step_hazards(mut g: Game, dt: f64) {
-    if g.hurt_t > 0.0 {
-        g.hurt_t = std.num.max(g.hurt_t - dt, 0.0)
-    }
-    let (kind, cx, cy) = hazard_cell(floor_i64(g.x / 8.0), floor_i64(g.y / 8.0))
-    if kind != 0 {
-        let dx = g.x - cx
-        let dy = g.y - cy
-        let min_d = hazard_radius(kind) + 0.45
-        let d2 = dx * dx + dy * dy
-        if d2 < min_d * min_d {
-            if kind == 1 && g.hurt_t <= 0.0 {
-                g.moisture = std.num.max(g.moisture - 6.0, 0.0)
-                g.hurt_t = 0.5
-            }
-            if d2 > 0.000001 {
-                let scale = min_d / std.f64.sqrt(d2)
-                g.x = cx + dx * scale
-                g.y = cy + dy * scale
-            } else {
-                // Exact center: push south, back toward the start.
-                g.x = cx
-                g.y = cy + min_d
-            }
-        }
-    }
-    // After push-out, so ground_kind matches the final position. Only ever
-    // set to 8 here; the base kind is owned by the ground/zone step.
-    if hazard_hot_sand_at(g.x, g.y) {
-        g.ground_kind = 8
-    }
-}
 
 // ================= 07-moisture.md =================
 // --- Moisture / evaporation (worker 07) ---
@@ -2717,8 +2934,12 @@ priv fn step_moisture(mut g: Game, dt: f64) {
     let in_water = zone == 5 || g.ground_kind == 5 || g.ground_kind == 7 || river_dist < 1.8
     if in_water {
         g.moisture += 6.0 * dt
-    } else {
-        g.moisture -= moisture_drain_rate(zone, shade) * dt
+    } else if g.shield_t <= 0.0 {
+        let extra = g.hz_heat * 1.5 * (1.0 - 0.7 * shade)
+        if g.ground_kind == 8 {
+            extra += 0.9 * (1.0 - 0.5 * shade)
+        }
+        g.moisture -= (moisture_drain_rate(zone, shade) + extra) * dt
     }
     g.moisture = std.f64.clamp(g.moisture, 0.0, 100.0)
     if g.moisture <= 0.0 {
@@ -9980,6 +10201,1962 @@ priv fn rdrop_saturate(c: u32, amt: f64) -> u32 {
 }
 
 // ================= 19-qa helpers =================
+
+// ================= race expansion 01-race.md =================
+// ---- Race-to-the-Sea: countdown, clock, splits vs par, medals ----
+// Par total 300 s; splits at the zone boundaries + finish. Delta is
+// race_time - par at crossing, so negative means ahead of par.
+priv fn race_par_total() -> f64 {
+    300.0
+}
+
+priv fn race_split_y(idx: i64) -> f64 {
+    if idx == 0 {
+        -60.0
+    } else if idx == 1 {
+        -140.0
+    } else if idx == 2 {
+        -220.0
+    } else if idx == 3 {
+        -300.0
+    } else if idx == 4 {
+        -345.0
+    } else {
+        -352.0
+    }
+}
+
+priv fn race_split_par(idx: i64) -> f64 {
+    if idx == 0 {
+        45.0
+    } else if idx == 1 {
+        115.0
+    } else if idx == 2 {
+        185.0
+    } else if idx == 3 {
+        255.0
+    } else if idx == 4 {
+        292.0
+    } else {
+        300.0
+    }
+}
+
+// 3 gold (par -15%), 2 silver (par), 1 bronze (par +30%), 0 none.
+priv fn race_medal_for(t: f64) -> i64 {
+    if t <= 255.0 {
+        3
+    } else if t <= 300.0 {
+        2
+    } else if t <= 390.0 {
+        1
+    } else {
+        0
+    }
+}
+
+// Arm a fresh race: 3 s countdown, clock/splits/medal cleared.
+priv fn race_reset(mut g: Game) {
+    g.race_phase = 0
+    g.countdown_t = 3.0
+    g.race_time_s = 0.0
+    g.race_split_idx = 0
+    g.race_split_delta_s = 0.0
+    g.race_medal = 0
+}
+
+// QA/teleport helper: mark every split already behind g.y as done, so a
+// teleport mid-world does not fire a burst of bogus split popups.
+priv fn race_sync_to_y(mut g: Game) {
+    g.race_phase = 1
+    g.countdown_t = -1.0
+    g.race_split_idx = 0
+    while g.race_split_idx < 6 && g.y <= race_split_y(g.race_split_idx) {
+        g.race_split_idx += 1
+    }
+    g.race_split_delta_s = 0.0
+}
+
+// Pre-movement hook: tick the countdown and hold the droplet still.
+// Moisture is pinned at 100 so the 3 s wait never costs the player.
+priv fn step_race_countdown(mut g: Game, dt: f64) {
+    if g.state != 1 || g.race_phase != 0 {
+        return
+    }
+    g.vel_x = 0.0
+    g.vel_y = 0.0
+    g.jump_v = 0.0
+    g.jump_z = 0.0
+    g.moisture = 100.0
+    g.countdown_t -= dt
+    if g.countdown_t <= 0.0 {
+        g.countdown_t = -1.0
+        g.race_phase = 1
+        g.race_time_s = 0.0
+    }
+}
+
+// Post-movement hook: race clock, split crossings, finish + medal.
+// Splits never regress (respawn re-crossings do not re-fire). The clock
+// keeps running through respawns; pause freezes it because step()
+// returns early while state == 3.
+priv fn step_race(mut g: Game, dt: f64) {
+    if g.race_phase != 1 {
+        return
+    }
+    g.race_time_s += dt
+    while g.race_split_idx < 6 && g.y <= race_split_y(g.race_split_idx) {
+        g.race_split_delta_s = g.race_time_s - race_split_par(g.race_split_idx)
+        g.race_split_idx += 1
+    }
+    if g.y < -352.0 || g.state == 2 {
+        g.race_phase = 2
+        g.race_medal = race_medal_for(g.race_time_s)
+        // Ending-screen TIME is the race time (excludes the countdown);
+        // this overwrites the finished_s = time_s set by the finish block
+        // just above the hook.
+        g.finished_s = g.race_time_s
+    }
+}
+
+
+// ================= race expansion 02-obstacles.md =================
+// ================= race 02-obstacles.md =================
+// --- Moving obstacles: deterministic poses, push + slow collision ---
+// Kinds: 0 boulder (desert/hills), 1 swinging log (forest),
+// 2 rotating gate arms (plain windmill / beach sail gate).
+// Pose is a pure function of time_s and the fixed table below; the JS
+// painter (web/gl/obstacles.js) uses the identical table and formulas.
+
+priv fn obstacle_river_x(y: f64) -> f64 {
+    18.0 * std.f64.sin(y * 0.018) + 10.0 * std.f64.sin(y * 0.007 + 1.7)
+}
+
+// Row i (0..12): (kind, y0, radius, clear_z). clear_z is the jump_z
+// above which the obstacle is cleared (jump apex is ~0.91 m).
+priv fn obstacle_row(i: i64) -> (i64, f64, f64, f64) {
+    if i == 0 {
+        (2, -28.0, 0.34, 0.48)
+    } else if i == 1 {
+        (2, -46.0, 0.34, 0.48)
+    } else if i == 2 {
+        (0, -80.0, 0.78, 0.58)
+    } else if i == 3 {
+        (0, -104.0, 0.82, 0.62)
+    } else if i == 4 {
+        (0, -128.0, 0.85, 0.64)
+    } else if i == 5 {
+        (1, -160.0, 0.36, 0.50)
+    } else if i == 6 {
+        (1, -184.0, 0.36, 0.50)
+    } else if i == 7 {
+        (1, -208.0, 0.36, 0.50)
+    } else if i == 8 {
+        (0, -242.0, 0.90, 0.68)
+    } else if i == 9 {
+        (0, -264.0, 0.95, 0.72)
+    } else if i == 10 {
+        (0, -288.0, 1.00, 0.75)
+    } else if i == 11 {
+        (2, -312.0, 0.34, 0.48)
+    } else if i == 12 {
+        (2, -330.0, 0.34, 0.48)
+    } else {
+        (-1, 0.0, 0.0, 0.0)
+    }
+}
+
+// Row i motion: (amp, omega, phase, off). amp is the swing amplitude
+// (boulder/log) or arm half-length (gate); off is the log centre /
+// gate hub offset from river_x(y0), 0 for boulders.
+priv fn obstacle_motion(i: i64) -> (f64, f64, f64, f64) {
+    if i == 0 {
+        (5.4, 0.50, 0.7, 4.6)
+    } else if i == 1 {
+        (5.4, 0.58, 2.4, -4.6)
+    } else if i == 2 {
+        (6.8, 0.62, 1.3, 0.0)
+    } else if i == 3 {
+        (7.2, 0.70, 3.9, 0.0)
+    } else if i == 4 {
+        (7.4, 0.76, 5.5, 0.0)
+    } else if i == 5 {
+        (2.4, 0.85, 0.4, 2.9)
+    } else if i == 6 {
+        (2.65, 0.95, 2.8, -3.1)
+    } else if i == 7 {
+        (2.9, 1.05, 5.0, 3.3)
+    } else if i == 8 {
+        (7.0, 0.74, 2.1, 0.0)
+    } else if i == 9 {
+        (7.4, 0.80, 4.6, 0.0)
+    } else if i == 10 {
+        (7.6, 0.86, 0.9, 0.0)
+    } else if i == 11 {
+        (5.6, 0.72, 1.9, -4.8)
+    } else if i == 12 {
+        (5.6, 0.80, 4.2, 4.8)
+    } else {
+        (0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+// Collision segment (ax, ay)-(bx, by) of row i at time t. A boulder is
+// a disc (a == b); a log segment is centre +/- (1.7, 0); a gate segment
+// is hub +/- amp*(cos theta, sin theta), theta = omega*t + phase.
+priv fn obstacle_pose(i: i64, t: f64) -> (f64, f64, f64, f64) {
+    let (kind, y0, _radius, _clear_z) = obstacle_row(i)
+    let (amp, omega, phase, off) = obstacle_motion(i)
+    let cx0 = obstacle_river_x(y0)
+    if kind == 0 {
+        let cx = cx0 + amp * std.f64.sin(omega * t + phase)
+        (cx, y0, cx, y0)
+    } else if kind == 1 {
+        let cx = cx0 + off
+        let cy = y0 + amp * std.f64.sin(omega * t + phase)
+        (cx - 1.7, cy, cx + 1.7, cy)
+    } else {
+        let theta = omega * t + phase
+        let dx = amp * std.f64.cos(theta)
+        let dy = amp * std.f64.sin(theta)
+        let cx = cx0 + off
+        (cx - dx, y0 - dy, cx + dx, y0 + dy)
+    }
+}
+
+// Centre (boulder/log) or hub (gate) of row i at time t.
+priv fn obstacle_center(i: i64, t: f64) -> (f64, f64) {
+    let (kind, y0, _radius, _clear_z) = obstacle_row(i)
+    let (amp, omega, phase, off) = obstacle_motion(i)
+    let cx0 = obstacle_river_x(y0)
+    if kind == 0 {
+        (cx0 + amp * std.f64.sin(omega * t + phase), y0)
+    } else if kind == 1 {
+        (cx0 + off, y0 + amp * std.f64.sin(omega * t + phase))
+    } else {
+        (cx0 + off, y0)
+    }
+}
+
+// Surface velocity of row i at closest point (qx, qy), time t.
+priv fn obstacle_vel(i: i64, t: f64, qx: f64, qy: f64) -> (f64, f64) {
+    let (kind, y0, _radius, _clear_z) = obstacle_row(i)
+    let (amp, omega, phase, off) = obstacle_motion(i)
+    if kind == 0 {
+        (amp * omega * std.f64.cos(omega * t + phase), 0.0)
+    } else if kind == 1 {
+        (0.0, amp * omega * std.f64.cos(omega * t + phase))
+    } else {
+        let hub_x = obstacle_river_x(y0) + off
+        (-omega * (qy - y0), omega * (qx - hub_x))
+    }
+}
+
+// One capsule/disc test: push the droplet out, apply the hit impulse
+// on a fresh hit, return the near-warning value 0..1 for this shape.
+// clear_z = 99 means jumping never clears it (gate hub disc).
+priv fn obstacle_collide(mut g: Game, dt: f64, i: i64, ax: f64, ay: f64, bx: f64, by: f64, radius: f64, clear_z: f64) -> f64 {
+    let vx = bx - ax
+    let vy = by - ay
+    let len2 = vx * vx + vy * vy
+    let u: f64 = 0.0
+    if len2 > 0.0 {
+        u = std.f64.clamp(((g.x - ax) * vx + (g.y - ay) * vy) / len2, 0.0, 1.0)
+    }
+    let qx = ax + vx * u
+    let qy = ay + vy * u
+    let dx = g.x - qx
+    let dy = g.y - qy
+    let dist = std.f64.sqrt(dx * dx + dy * dy)
+    let clearance = dist - (radius + 0.45)
+    let near = std.f64.clamp(1.0 - clearance / 4.5, 0.0, 1.0)
+    if g.jump_z > clear_z {
+        near = near * 0.3
+    }
+    if dist < radius + 0.45 && g.jump_z <= clear_z {
+        let nx: f64 = 0.0
+        let ny: f64 = 1.0
+        if dist > 0.0001 {
+            nx = dx / dist
+            ny = dy / dist
+        }
+        // Escape tangent toward the nearest segment end, so the droplet
+        // squirts around the end instead of pinning against the shape.
+        let ex: f64 = 0.0
+        let ey: f64 = 0.0
+        if len2 > 0.0 {
+            let il = 1.0 / std.f64.sqrt(len2)
+            let sgn = if u < 0.5 { -1.0 } else { 1.0 }
+            let mag = 1.8 * (1.0 - 0.5 * std.f64.abs(2.0 * u - 1.0))
+            ex = vx * il * sgn * mag
+            ey = vy * il * sgn * mag
+        }
+        g.x = qx + nx * (radius + 0.47) + ex * 0.67 * dt
+        g.y = qy + ny * (radius + 0.47) + ey * 0.67 * dt
+        if g.obstacle_hit_t <= 0.0 {
+            let (ovx, ovy) = obstacle_vel(i, g.time_s, qx, qy)
+            g.vel_x = g.vel_x * 0.45 + nx * 1.9 + ex + ovx * 0.45
+            g.vel_y = g.vel_y * 0.45 + ny * 1.9 + ey + ovy * 0.45
+            let sp = std.f64.sqrt(g.vel_x * g.vel_x + g.vel_y * g.vel_y)
+            if sp > 5.4 {
+                g.vel_x = g.vel_x * 5.4 / sp
+                g.vel_y = g.vel_y * 5.4 / sp
+            }
+            g.obstacle_hit_t = 0.6
+            g.obstacle_slow_t = 0.35
+            g.wob_v = g.wob_v + 1.3
+        }
+    }
+    near
+}
+
+// dt in seconds. Call after movement + step_hazards, before checkpoints.
+// Owns obstacle_hit_t / obstacle_slow_t decay and obstacle_near. A hit
+// only pushes and slows: no moisture loss, no respawn, dew is kept.
+priv fn step_obstacles(mut g: Game, dt: f64) {
+    if g.obstacle_hit_t > 0.0 {
+        g.obstacle_hit_t = std.num.max(g.obstacle_hit_t - dt, 0.0)
+    }
+    if g.obstacle_slow_t > 0.0 {
+        g.obstacle_slow_t = std.num.max(g.obstacle_slow_t - dt, 0.0)
+    }
+    g.obstacle_near = 0.0
+    for i in 0..13 {
+        let (kind, y0, radius, clear_z) = obstacle_row(i.to_i64())
+        if std.f64.abs(g.y - y0) <= 14.0 {
+            let (ax, ay, bx, by) = obstacle_pose(i.to_i64(), g.time_s)
+            let near = obstacle_collide(mut g, dt, i.to_i64(), ax, ay, bx, by, radius, clear_z)
+            if near > g.obstacle_near {
+                g.obstacle_near = near
+            }
+            if kind == 2 {
+                // Tower/post footprint: blocks even while jumping.
+                let (cx, cy) = obstacle_center(i.to_i64(), g.time_s)
+                let hub_r = if y0 > -60.0 { 1.0 } else { 0.55 }
+                let hub_near = obstacle_collide(mut g, dt, i.to_i64(), cx, cy, cx, cy, hub_r, 99.0)
+                if hub_near > g.obstacle_near {
+                    g.obstacle_near = hub_near
+                }
+            }
+        }
+    }
+    if g.obstacle_slow_t > 0.0 {
+        let f = std.num.max(0.0, 1.0 - 1.6 * dt)
+        g.vel_x = g.vel_x * f
+        g.vel_y = g.vel_y * f
+    }
+    g.x = std.f64.clamp(g.x, -90.0, 90.0)
+    if g.y > 25.0 {
+        g.y = 25.0
+    }
+}
+
+
+// ================= race expansion 03-hazards.md =================
+// Sun-ray heat patch k (0..7): (cx, cy, radius). Desert k<5, beach k>=5.
+// Patch edges stay >= 3 m from the river centreline: the river is shade.
+priv fn hz_heat_site(k: i64) -> (f64, f64, f64) {
+    if k < 5 {
+        let cy = -72.0 - 16.0 * k.to_f64()
+        let side = if k % 2 == 0 { 9.5 } else { -9.5 }
+        (hazard_river_x(cy) + side, cy, 6.0)
+    } else {
+        let j = k - 5
+        let cy = -308.0 - 14.0 * j.to_f64()
+        let side = if j % 2 == 0 { -8.5 } else { 8.5 }
+        (hazard_river_x(cy) + side, cy, 5.5)
+    }
+}
+
+priv fn hz_heat_raw(wx: f64, wy: f64) -> f64 {
+    let best: f64 = 0.0
+    for k in 0i64..8 {
+        let (cx, cy, r) = hz_heat_site(k)
+        if std.f64.abs(wy - cy) < r {
+            let dx = wx - cx
+            let dy = wy - cy
+            let d2 = dx * dx + dy * dy
+            if d2 < r * r {
+                let v = 1.0 - d2 / (r * r)
+                if v > best {
+                    best = v
+                }
+            }
+        }
+    }
+    best
+}
+
+// Thorn bush of a 9x9 m forest cell: (present 0/1, cx, cy).
+priv fn hz_thorn_cell(tx: i64, ty: i64) -> (i64, f64, f64) {
+    let hash = hash2(tx + 424243, ty + 987643)
+    let cx = tx.to_f64() * 9.0 + 2.5 + ((hash >> 8u64) % 100u64).to_f64() / 100.0 * 4.0
+    let cy = ty.to_f64() * 9.0 + 2.5 + ((hash >> 16u64) % 100u64).to_f64() / 100.0 * 4.0
+    if cy > -143.0 || cy < -218.0 || ((hash >> 24u64) % 100u64) >= 30u64 {
+        (0, 0.0, 0.0)
+    } else if std.f64.abs(cx) > 84.0 || std.f64.abs(cx - hazard_river_x(cy)) < 7.5 {
+        (0, 0.0, 0.0)
+    } else {
+        (1, cx, cy)
+    }
+}
+
+// Whirlpool k (0..4): (cx, cy, spin). One per river stretch, alternating
+// bank offset and spin so no two crossings feel the same.
+priv fn hz_whirl_site(k: i64) -> (f64, f64, f64) {
+    let cy = if k == 0 {
+        -92.0
+    } else if k == 1 {
+        -150.0
+    } else if k == 2 {
+        -198.0
+    } else if k == 3 {
+        -248.0
+    } else {
+        -318.0
+    }
+    let side: f64 = if k % 2 == 0 { 1.1 } else { -1.1 }
+    let spin: f64 = if k % 2 == 0 { 1.0 } else { -1.0 }
+    (hazard_river_x(cy) + side, cy, spin)
+}
+
+// Falling-rock target k (0..5) in the hills: (cx, cy), 2.6 m off-centre.
+priv fn hz_rock_site(k: i64) -> (f64, f64) {
+    let cy = -232.0 - 12.0 * k.to_f64()
+    let side = if k % 2 == 0 { 2.6 } else { -2.6 }
+    (hazard_river_x(cy) + side, cy)
+}
+
+// Local cycle time in [0, 9): warn [7, 8.45), fall [8.45, 9), rest [0, 0.9).
+priv fn hz_rock_local_t(time_s: f64, k: i64) -> f64 {
+    let t = time_s + 1.3 + 3.7 * k.to_f64()
+    t - floor_i64(t / 9.0).to_f64() * 9.0
+}
+
+priv fn hz_cap_speed(mut g: Game, cap: f64) {
+    let sp2 = g.vel_x * g.vel_x + g.vel_y * g.vel_y
+    if sp2 > cap * cap {
+        let s = cap / std.f64.sqrt(sp2)
+        g.vel_x = g.vel_x * s
+        g.vel_y = g.vel_y * s
+    }
+}
+
+// Sting/impact damage + knockback. Shared hurt_t i-frame; moisture is
+// floored at 5 so hazards alone never force a respawn.
+priv fn hz_sting(mut g: Game, cx: f64, cy: f64, damage: f64, knock: f64) {
+    if g.hurt_t > 0.0 {
+        return
+    }
+    if g.moisture > 5.0 {
+        g.moisture = std.num.max(g.moisture - damage, 5.0)
+    }
+    g.hurt_t = 0.5
+    let dx = g.x - cx
+    let dy = g.y - cy
+    let d2 = dx * dx + dy * dy
+    if d2 > 0.000001 {
+        let d = std.f64.sqrt(d2)
+        g.vel_x += dx / d * knock
+        g.vel_y += dy / d * knock
+    } else {
+        // Exact centre: knocked south, back toward the start.
+        g.vel_y += knock
+    }
+    hz_cap_speed(mut g, 5.2)
+}
+
+priv fn hz_push_out(mut g: Game, cx: f64, cy: f64, min_d: f64) {
+    let dx = g.x - cx
+    let dy = g.y - cy
+    let d2 = dx * dx + dy * dy
+    if d2 > 0.000001 {
+        let scale = min_d / std.f64.sqrt(d2)
+        g.x = cx + dx * scale
+        g.y = cy + dy * scale
+    } else {
+        g.x = cx
+        g.y = cy + min_d
+    }
+}
+
+// dt in seconds. Call after movement + base ground_kind, before moisture
+// drain (existing step() placement). Owns the hurt_t decay; sets
+// ground_kind = 8 on hot sand; writes hz_heat/hz_whirl/hz_rock_warn_x/
+// hz_danger for scene 50-53. Extra evaporation itself is step_moisture's
+// job (it owns shade), reading hz_heat.
+priv fn step_hazards(mut g: Game, dt: f64) {
+    if g.hurt_t > 0.0 {
+        g.hurt_t = std.num.max(g.hurt_t - dt, 0.0)
+    }
+    // Cactus / rock / pine-trunk obstacle cells (module 06, unchanged
+    // placement; cactus sting now also knocks back).
+    let (kind, cx, cy) = hazard_cell(floor_i64(g.x / 8.0), floor_i64(g.y / 8.0))
+    if kind != 0 {
+        let dx = g.x - cx
+        let dy = g.y - cy
+        let min_d = hazard_radius(kind) + 0.45
+        if dx * dx + dy * dy < min_d * min_d {
+            if kind == 1 {
+                hz_sting(mut g, cx, cy, 6.0, 2.4)
+            }
+            hz_push_out(mut g, cx, cy, min_d)
+        }
+    }
+    // Thorn bushes (forest): smaller sting, same i-frame and push-out.
+    let (thorn, tcx, tcy) = hz_thorn_cell(floor_i64(g.x / 9.0), floor_i64(g.y / 9.0))
+    if thorn == 1 {
+        let dx = g.x - tcx
+        let dy = g.y - tcy
+        if dx * dx + dy * dy < 1.3225 {
+            hz_sting(mut g, tcx, tcy, 3.0, 1.9)
+            hz_push_out(mut g, tcx, tcy, 1.15)
+        }
+    }
+    // Hot sand (desert + beach). Only ever set to 8 here.
+    if hazard_hot_sand_at(g.x, g.y) {
+        g.ground_kind = 8
+    }
+    // Sun-ray heat: shade and water are the counterplay. g.shade is last
+    // frame's value (step_moisture runs after us); one frame of lag is
+    // invisible under the smoothing below.
+    let river_dist = std.f64.abs(g.x - hazard_river_x(g.y))
+    let heat_target = hz_heat_raw(g.x, g.y)
+        * (1.0 - 0.75 * std.f64.clamp(g.shade, 0.0, 1.0))
+    if river_dist < 2.2 || g.ground_kind == 7 {
+        heat_target = 0.0
+    }
+    if g.ground_kind == 8 && heat_target < 0.35 {
+        heat_target = 0.35
+    }
+    let hk = dt * 1.6 / (1.0 + dt * 1.6)
+    g.hz_heat = std.f64.clamp(g.hz_heat + (heat_target - g.hz_heat) * hk, 0.0, 1.0)
+    // Whirlpools: inward + tangential pull with a northward flush, so
+    // they cost time and line, never moisture, and cannot trap. Jump out.
+    let whirl_target: f64 = 0.0
+    for k in 0i64..5 {
+        let (wx, wy, spin) = hz_whirl_site(k)
+        let dx = g.x - wx
+        let dy = g.y - wy
+        let d2 = dx * dx + dy * dy
+        if d2 < 11.56 {
+            let d = std.f64.sqrt(d2)
+            let s = 1.0 - d / 3.4
+            if s > whirl_target {
+                whirl_target = s
+            }
+            if g.jump_z <= 0.25 && dt > 0.0 && d > 0.05 {
+                let inward = 3.0 * s
+                let tangent = 3.6 * s
+                g.vel_x += (-dx / d * inward + spin * -dy / d * tangent) * dt
+                g.vel_y += (-dy / d * inward + spin * dx / d * tangent - 1.8 * s) * dt
+                hz_cap_speed(mut g, 5.4)
+            }
+        }
+    }
+    let wk = dt * 3.0 / (1.0 + dt * 3.0)
+    g.hz_whirl = std.f64.clamp(g.hz_whirl + (whirl_target - g.hz_whirl) * wk, 0.0, 1.0)
+    // Falling rocks (hills band only): telegraph, then one capped hit.
+    g.hz_rock_warn_x = 999.0
+    let rock_danger: f64 = 0.0
+    if g.y < -218.0 && g.y > -302.0 {
+        let warn_best_d2 = 196.0
+        for k in 0i64..6 {
+            let (rx, ry) = hz_rock_site(k)
+            let dx = g.x - rx
+            let dy = g.y - ry
+            let d2 = dx * dx + dy * dy
+            let lt = hz_rock_local_t(g.time_s, k)
+            if lt >= 7.0 && lt < 8.45 && d2 < warn_best_d2 {
+                warn_best_d2 = d2
+                g.hz_rock_warn_x = rx
+                let warn_p = (lt - 7.0) / 1.45
+                let term = (1.0 - std.f64.sqrt(d2) / 14.0) * (0.4 + 0.6 * warn_p)
+                if term > rock_danger {
+                    rock_danger = term
+                }
+            }
+            if lt < 0.12 && d2 < 2.4025 && g.jump_z < 0.3 {
+                let cycle = floor_i64((g.time_s + 1.3 + 3.7 * k.to_f64()) / 9.0)
+                let stamp = k * 100000 + cycle
+                if stamp != g.hz_rock_stamp {
+                    g.hz_rock_stamp = stamp
+                    hz_sting(mut g, rx, ry, 5.0, 3.0)
+                }
+            }
+        }
+    }
+    // Danger level for HUD vignette / audio: fast attack, slow release.
+    let danger_target = std.num.max(
+        0.75 * g.hz_heat,
+        std.num.max(0.65 * g.hz_whirl, rock_danger),
+    )
+    let dk = if danger_target > g.hz_danger {
+        dt * 6.0 / (1.0 + dt * 6.0)
+    } else {
+        dt * 1.2 / (1.0 + dt * 1.2)
+    }
+    g.hz_danger = std.f64.clamp(g.hz_danger + (danger_target - g.hz_danger) * dk, 0.0, 1.0)
+}
+
+
+// ================= race expansion 04-weather.md =================
+// ================= race 04: wind & weather =================
+// Deterministic schedules, pure functions of time_s. Mirrored in
+// web/gl/weather.js (windAt / rainAt / devilAt) — keep formulas in sync.
+
+priv fn wx_smooth(a: f64, b: f64, x: f64) -> f64 {
+    let t = std.f64.clamp((x - a) / (b - a), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+// Zone wind amplitude m/s: plain, desert, forest, hills, beach, sea.
+priv fn wx_wind_amp(zone: i64) -> f64 {
+    if zone == 1 {
+        1.35
+    } else if zone == 2 {
+        0.35
+    } else if zone == 3 {
+        0.85
+    } else if zone == 4 {
+        1.15
+    } else if zone == 5 {
+        0.0
+    } else {
+        0.55
+    }
+}
+
+// Sin-noise gust envelope 0.30..1.00; calm for 6 s, ramped in by 14 s so
+// the spawn / countdown is never shoved.
+priv fn wx_gust(t: f64) -> f64 {
+    let s = 0.5 + 0.5 * std.f64.sin(t * 0.31 + 2.1 * std.f64.sin(t * 0.083))
+    (0.30 + 0.70 * s * std.f64.sqrt(s)) * wx_smooth(6.0, 14.0, t)
+}
+
+// Applied wind target. Grip: 0.45 idle, 0.85 grounded, 1.15 airborne.
+// Worst case (desert, airborne) is 1.66 m/s, well under droplet speed 4.6,
+// so full stick against any gust always wins.
+priv fn wx_wind_target(t: f64, zone: i64, grip: f64) -> (f64, f64) {
+    let amp = wx_wind_amp(zone) * wx_gust(t) * grip
+    (amp * std.f64.sin(t * 0.13 + 1.7), amp * 0.38 * std.f64.cos(t * 0.097 + 0.4))
+}
+
+// Periodic showers, plain + forest only, 2.5 s fade in/out.
+priv fn wx_rain_target(t: f64, zone: i64) -> f64 {
+    if zone == 0 {
+        let ph = t - 48.0 * floor_i64(t / 48.0).to_f64()
+        wx_smooth(30.0, 32.5, ph) * (1.0 - wx_smooth(39.5, 42.0, ph))
+    } else if zone == 2 {
+        let ph = t - 42.0 * floor_i64(t / 42.0).to_f64()
+        wx_smooth(14.0, 16.5, ph) * (1.0 - wx_smooth(24.5, 27.0, ph))
+    } else {
+        0.0
+    }
+}
+
+// Dust devil k (0/1): centre + strength. Desert only by construction
+// (y sweeps -72..-128); x crosses the river corridor.
+priv fn wx_devil(t: f64, k: i64) -> (f64, f64, f64) {
+    let tt = t + k.to_f64() * 18.0
+    let ph = tt - 36.0 * floor_i64(tt / 36.0).to_f64()
+    let peak = if k == 0 { 1.0 } else { 0.7 }
+    let strength = wx_smooth(4.0, 7.0, ph) * (1.0 - wx_smooth(27.0, 30.0, ph)) * peak
+    let y = -100.0 + 28.0 * std.f64.sin(t * 0.055 + k.to_f64() * 3.14159265)
+    let x = river_x(y) + 10.0 * std.f64.sin(t * 0.17 + k.to_f64() * 2.4 + 1.0)
+    (x, y, strength)
+}
+
+// Combined devil push at (x, y) + strongest devil strength. Tangential
+// swirl + outward shove inside 3.4 m, total capped at 2.0 m/s.
+priv fn wx_dust_push(x: f64, y: f64, t: f64) -> (f64, f64, f64) {
+    let push_x: f64 = 0.0
+    let push_y: f64 = 0.0
+    let strongest: f64 = 0.0
+    for k in 0i64..2 {
+        let (cx, cy, strength) = wx_devil(t, k)
+        if strength > strongest {
+            strongest = strength
+        }
+        let dx = x - cx
+        let dy = y - cy
+        let dist = std.f64.sqrt(dx * dx + dy * dy)
+        if strength > 0.0 && dist < 3.4 {
+            let fall = (1.0 - dist / 3.4) * strength
+            let inv = 1.0 / std.num.max(dist, 0.6)
+            push_x += (-dy * inv * 2.2 + dx * inv * 0.9) * fall
+            push_y += (dx * inv * 2.2 + dy * inv * 0.9) * fall
+        }
+    }
+    let mag = std.f64.sqrt(push_x * push_x + push_y * push_y)
+    if mag > 2.0 {
+        push_x = push_x * 2.0 / mag
+        push_y = push_y * 2.0 / mag
+    }
+    (push_x, push_y, strongest)
+}
+
+// Per-frame weather state. Call from step() BEFORE the movement block so
+// the push folds into this frame's target velocity (hook 3a).
+priv fn step_weather(mut g: Game, dt: f64) {
+    if dt <= 0.0 {
+        return
+    }
+    let zone = zone_at(g.y)
+    let grip: f64 = 0.45
+    if g.joy_id >= 0 {
+        grip = 0.85
+        if g.jump_z > 0.05 {
+            grip = 1.15
+        }
+    }
+    let tx: f64 = 0.0
+    let ty: f64 = 0.0
+    let rain_target: f64 = 0.0
+    if g.state == 1 {
+        let (twx, twy) = wx_wind_target(g.time_s, zone, grip)
+        tx = twx
+        ty = twy
+        rain_target = wx_rain_target(g.time_s, zone)
+    }
+    // Smooth wind (zone-boundary amp steps, gust onsets) and rate-limit
+    // rain so neither ever pops.
+    let kk = dt * 1.4 / (1.0 + dt * 1.4)
+    g.wind_x += (tx - g.wind_x) * kk
+    g.wind_y += (ty - g.wind_y) * kk
+    let rain_step = dt / 1.6
+    g.rain_t += std.f64.clamp(rain_target - g.rain_t, -rain_step, rain_step)
+    if g.state == 1 && zone == 1 {
+        let (px, py, strength) = wx_dust_push(g.x, g.y, g.time_s)
+        g.dust_push_x = px
+        g.dust_push_y = py
+        g.dust_t = strength
+    } else {
+        g.dust_push_x = 0.0
+        g.dust_push_y = 0.0
+        g.dust_t = std.num.max(g.dust_t - dt / 1.5, 0.0)
+    }
+}
+
+// Rain relief: moisture refill + growth swell. Call inside the state==1
+// block AFTER step_dew and BEFORE step_moisture (hook 3c), so rain can
+// rescue a droplet that would otherwise evaporate this frame.
+priv fn step_weather_rain(mut g: Game, dt: f64) {
+    if dt <= 0.0 || g.rain_t <= 0.02 {
+        return
+    }
+    g.moisture = std.num.min(g.moisture + 2.6 * g.rain_t * dt, 100.0)
+    if g.rain_t > 0.35 {
+        let swell = 0.30 * g.rain_t
+        if g.grow_t < swell {
+            g.grow_t = swell
+        }
+    }
+}
+
+
+// ================= race expansion 05-challenge.md =================
+// ================= race 05: terrain challenge =================
+// Slope chutes (hills), log bridges, jump pads, mud (forest), slick rocks.
+// Placement formulas are shared verbatim with web/gl/challenge.js; see
+// work/race/05-challenge.md for the table. sign(k) = +1 even, -1 odd.
+
+priv fn chal_sign(k: i64) -> f64 {
+    if k % 2 == 0 { 1.0 } else { -1.0 }
+}
+
+priv fn chal_smooth(t: f64) -> f64 {
+    let c = std.f64.clamp(t, 0.0, 1.0)
+    c * c * (3.0 - 2.0 * c)
+}
+
+// Normalised ellipse distance squared: <= 1.0 means inside.
+priv fn chal_ellipse_d2(x: f64, y: f64, cx: f64, cy: f64, rx: f64, ry: f64) -> f64 {
+    let dx = (x - cx) / rx
+    let dy = (y - cy) / ry
+    dx * dx + dy * dy
+}
+
+// Bridge k (0..4) centre y; out-of-range k clamps to the ends.
+priv fn chal_bridge_y(k: i64) -> f64 {
+    if k <= 0 {
+        -90.0
+    } else if k == 1 {
+        -162.0
+    } else if k == 2 {
+        -238.0
+    } else if k == 3 {
+        -282.0
+    } else {
+        -322.0
+    }
+}
+
+priv fn chal_bridge_off(k: i64) -> f64 {
+    chal_sign(k) * (0.9 + 0.1 * (k % 3).to_f64())
+}
+
+// Bridge state at (x, y): (on_log, in_river, in_segment). The log follows
+// the river curve, half-length 8, half-width 0.85; river half-width 3.5.
+priv fn chal_bridge_state(x: f64, y: f64) -> (bool, bool, bool) {
+    let on_log: bool = false
+    let in_river: bool = false
+    let in_seg: bool = false
+    for k in 0i64..5 {
+        if std.f64.abs(y - chal_bridge_y(k)) <= 8.0 {
+            in_seg = true
+            let d = x - river_x(y)
+            if std.f64.abs(d) <= 3.5 {
+                in_river = true
+            }
+            if std.f64.abs(d - chal_bridge_off(k)) <= 0.85 {
+                on_log = true
+            }
+        }
+    }
+    (on_log, in_river, in_seg)
+}
+
+// Jump pad k (0..7) centre; even k mushroom, odd k leaf (JS visual only).
+priv fn chal_pad_pos(k: i64) -> (f64, f64) {
+    let y = -38.0 - 38.0 * k.to_f64()
+    (river_x(y) + chal_sign(k) * (4.4 + 0.3 * (k % 3).to_f64()), y)
+}
+
+// Mud patch k (0..5, forest): (cx, cy, rx, ry).
+priv fn chal_mud_pos(k: i64) -> (f64, f64, f64, f64) {
+    let y = -148.0 - 13.0 * k.to_f64()
+    let cx = river_x(y) - chal_sign(k) * (5.5 + 0.5 * (k % 3).to_f64())
+    (cx, y, 3.4 + 0.3 * (k % 2).to_f64(), 2.6)
+}
+
+// Slick rock cluster k (0..6) centre; ellipse rx 2.2, ry 3.0.
+priv fn chal_slick_pos(k: i64) -> (f64, f64) {
+    let y = -66.0 - 37.0 * k.to_f64()
+    (river_x(y) + chal_sign(k) * 3.9, y)
+}
+
+// Slide chute k (0..3, hills): (cx, cy, downhill_x, downhill_y).
+// Downhill runs north and drifts back toward the river.
+priv fn chal_chute_pos(k: i64) -> (f64, f64, f64, f64) {
+    let y = -236.0 - 18.0 * k.to_f64()
+    let s = chal_sign(k)
+    let dl = std.f64.sqrt(0.45 * 0.45 + 1.0)
+    (river_x(y) + s * 9.0, y, -s * 0.45 / dl, -1.0 / dl)
+}
+
+// Once per step, BEFORE movement (see step() hook): decays the challenge
+// timers, resolves the surface at the droplet (priority slope < slick <
+// bridge/splash < mud < pad), fires pad launches and bridge splashes on
+// entry edges, and writes surface_factor / chal_lambda / slide_x/y for
+// the movement code to apply this frame.
+priv fn step_challenge(mut g: Game, dt: f64) {
+    if g.state != 1 {
+        g.surface_factor = 1.0
+        g.chal_lambda = 1.0
+        g.slide_x = 0.0
+        g.slide_y = 0.0
+        return
+    }
+    if g.pad_t > 0.0 {
+        g.pad_t = std.num.max(g.pad_t - dt, 0.0)
+    }
+    if g.mud_t > 0.0 {
+        g.mud_t = std.num.max(g.mud_t - dt, 0.0)
+    }
+    if g.chal_splash_slow_t > 0.0 {
+        g.chal_splash_slow_t = std.num.max(g.chal_splash_slow_t - dt, 0.0)
+    }
+    if g.chal_pad_cd > 0.0 {
+        g.chal_pad_cd = std.num.max(g.chal_pad_cd - dt, 0.0)
+    }
+    let factor: f64 = 1.0
+    let lambda: f64 = 1.0
+    let slide_x: f64 = 0.0
+    let slide_y: f64 = 0.0
+    let airborne = g.jump_z > 0.12
+
+    // Slope chutes: strongest chute wins. Strength feathers in from the
+    // rim; the factor is directional (downhill fast, uphill slow) and
+    // the slide acceleration pushes even with the stick released.
+    let best: f64 = 0.0
+    let best_dx: f64 = 0.0
+    let best_dy: f64 = -1.0
+    for k in 0i64..4 {
+        let (cx, cy, dx, dy) = chal_chute_pos(k)
+        let d2 = chal_ellipse_d2(g.x, g.y, cx, cy, 6.0, 7.5)
+        if d2 < 1.0 {
+            let s = chal_smooth((1.0 - std.f64.sqrt(d2)) / 0.35)
+            if s > best {
+                best = s
+                best_dx = dx
+                best_dy = dy
+            }
+        }
+    }
+    if best > 0.0 && !airborne {
+        slide_x = 2.6 * best * best_dx
+        slide_y = 2.6 * best * best_dy
+        let align = g.heading_x * best_dx + g.heading_y * best_dy
+        factor = std.f64.clamp(1.0 + 0.30 * align * best, 0.65, 1.35)
+    }
+
+    // Slick wet rocks: slight speed, very low friction (glide).
+    for k in 0i64..7 {
+        let (cx, cy) = chal_slick_pos(k)
+        if chal_ellipse_d2(g.x, g.y, cx, cy, 2.2, 3.0) <= 1.0 && !airborne {
+            factor = 1.08
+            lambda = 0.32
+            slide_x = 0.0
+            slide_y = 0.0
+        }
+    }
+
+    // Log bridges: on the log is the fast, grippy line; entering the
+    // river inside a segment off the log (stepping in, falling off, or
+    // landing off it) splashes once - slowdown only, never damage.
+    let (on_log, in_river, in_seg) = chal_bridge_state(g.x, g.y)
+    if on_log && !airborne {
+        factor = 1.12
+        lambda = 1.15
+        slide_x = 0.0
+        slide_y = 0.0
+    }
+    if in_seg && in_river && !on_log && !airborne
+        && (g.chal_on_log || !g.chal_in_bridge || !g.chal_in_river || g.chal_air) {
+        g.vel_x = g.vel_x * 0.45
+        g.vel_y = g.vel_y * 0.45
+        g.chal_splash_slow_t = 1.2
+        g.splash_t = std.num.max(g.splash_t, 0.7)
+        g.moisture = std.num.min(100.0, g.moisture + 4.0)
+        g.wob_v = g.wob_v - 1.2
+    }
+    g.chal_on_log = on_log
+    g.chal_in_river = in_river
+    g.chal_in_bridge = in_seg
+    g.chal_air = airborne
+    if g.chal_splash_slow_t > 0.0 && !on_log {
+        factor = std.num.min(factor, 0.55)
+        lambda = std.num.max(lambda, 1.6)
+        slide_x = 0.0
+        slide_y = 0.0
+    }
+
+    // Mud: heavy drag, feathered rim, recovering drag after leaving.
+    let in_mud: bool = false
+    for k in 0i64..6 {
+        let (cx, cy, rx, ry) = chal_mud_pos(k)
+        let d2 = chal_ellipse_d2(g.x, g.y, cx, cy, rx, ry)
+        if d2 <= 1.0 && !airborne {
+            let mf = 0.45 + 0.55 * chal_smooth((std.f64.sqrt(d2) - 0.55) / 0.45)
+            factor = std.num.min(factor, mf)
+            lambda = 1.9
+            slide_x = 0.0
+            slide_y = 0.0
+            in_mud = true
+        }
+    }
+    if in_mud {
+        g.mud_t = 0.8
+    } else if g.mud_t > 0.0 {
+        factor = std.num.min(factor, 0.78)
+        lambda = std.num.max(lambda, 1.4)
+    }
+
+    // Jump pads: grounded touch launches along velocity (or heading when
+    // nearly still) and up; pad_t then sustains the boost.
+    if g.chal_pad_cd <= 0.0 && !airborne {
+        let launched: bool = false
+        for k in 0i64..8 {
+            if !launched {
+                let (cx, cy) = chal_pad_pos(k)
+                let dx = g.x - cx
+                let dy = g.y - cy
+                if dx * dx + dy * dy <= 1.8225 {
+                    let sp = std.f64.sqrt(g.vel_x * g.vel_x + g.vel_y * g.vel_y)
+                    let dir_x: f64 = 0.0
+                    let dir_y: f64 = -1.0
+                    if sp > 0.6 {
+                        dir_x = g.vel_x / sp
+                        dir_y = g.vel_y / sp
+                    } else {
+                        let hm = std.f64.sqrt(
+                            g.heading_x * g.heading_x + g.heading_y * g.heading_y)
+                        if hm > 0.001 {
+                            dir_x = g.heading_x / hm
+                            dir_y = g.heading_y / hm
+                        }
+                    }
+                    let launch = std.num.max(sp, 6.2)
+                    g.vel_x = dir_x * launch
+                    g.vel_y = dir_y * launch
+                    g.jump_v = 7.2
+                    g.pad_t = 0.9
+                    g.chal_pad_cd = 1.2
+                    g.wob_v = g.wob_v + 2.4
+                    launched = true
+                }
+            }
+        }
+    }
+    if g.pad_t > 0.0 {
+        factor = std.num.max(factor, 1.0 + 0.35 * (g.pad_t / 0.9))
+        lambda = std.num.min(lambda, 0.18)
+        slide_x = 0.0
+        slide_y = 0.0
+    }
+
+    g.surface_factor = std.f64.clamp(factor, 0.40, 1.45)
+    g.chal_lambda = std.f64.clamp(lambda, 0.15, 2.2)
+    g.slide_x = slide_x
+    g.slide_y = slide_y
+}
+
+
+// ================= race expansion 06-combos.md =================
+// ================= race 06: collectibles & combos =================
+// Combo chain over dew + golden dew. Multiplier = min(combo, 8); the
+// window tightens as the chain grows and expiry halves the chain with a
+// 2 s grace window instead of zeroing it. Score is split per zone for
+// the finish screen; zone stars come from dew/golden points per zone.
+
+priv fn combo_multiplier(combo: i64) -> i64 {
+    clamp_i64(combo, 0, 8)
+}
+
+// Seconds to collect the next drop before the chain decays.
+priv fn combo_window(combo: i64) -> f64 {
+    let c = clamp_i64(combo, 1, 42)
+    std.num.max(3.5, 6.5 - 0.25 * (c - 1).to_f64())
+}
+
+// Streak moisture refund when the chain reaches a milestone (0 = none).
+priv fn combo_milestone_moisture(combo: i64) -> f64 {
+    if combo == 3 {
+        6.0
+    } else if combo == 5 {
+        10.0
+    } else if combo == 8 {
+        14.0
+    } else if combo == 12 {
+        18.0
+    } else if combo == 16 {
+        22.0
+    } else if combo == 20 {
+        26.0
+    } else {
+        0.0
+    }
+}
+
+// Raise a HUD popup (scene 81/82, coordinator-owned fields). Golden dew
+// forces; combo milestones only fill an empty popup slot.
+priv fn combo_popup(mut g: Game, id: i64, force: bool) {
+    if force || g.fb_popup_t <= 0.0 {
+        g.fb_popup_id = id
+        g.fb_popup_t = 1.6
+    }
+}
+
+priv fn combo_add_zone_score(mut g: Game, zone: i64, points: i64) {
+    if zone == 0 {
+        g.zone_score_0 += points
+    } else if zone == 1 {
+        g.zone_score_1 += points
+    } else if zone == 2 {
+        g.zone_score_2 += points
+    } else if zone == 3 {
+        g.zone_score_3 += points
+    } else if zone == 4 {
+        g.zone_score_4 += points
+    }
+    // Zone 5 (sea) has no collectibles; points there are ignored.
+}
+
+// Register one collect (base 10 dew / 50 golden) in the drop's zone:
+// advance the chain, score base * multiplier, pay any milestone
+// moisture, and raise popup 1 (milestone) or 2 (golden).
+priv fn combo_on_collect(mut g: Game, base: i64, zone: i64, golden: bool) {
+    g.combo += 1
+    if g.combo > g.combo_best {
+        g.combo_best = g.combo
+    }
+    g.combo_grace = false
+    g.combo_t = combo_window(g.combo)
+    let points = base * combo_multiplier(g.combo)
+    g.score += points
+    combo_add_zone_score(mut g, zone, points)
+    let bonus = combo_milestone_moisture(g.combo)
+    if bonus > 0.0 {
+        g.moisture = std.num.min(100.0, g.moisture + bonus)
+        if !golden {
+            combo_popup(mut g, 1, false)
+        }
+    }
+    if golden {
+        combo_popup(mut g, 2, true)
+    }
+}
+
+// Halving decay: 8 -> 4 -> 2 -> 1 -> 0, with a 2 s grace window at each
+// step above zero so the chain can be rescued.
+priv fn combo_decay(mut g: Game) {
+    if g.combo <= 1 {
+        g.combo = 0
+        g.combo_t = 0.0
+        g.combo_grace = false
+    } else {
+        g.combo = g.combo / 2
+        g.combo_t = 2.0
+        g.combo_grace = true
+    }
+}
+
+// Count the window down; expiry decays instead of zeroing.
+priv fn combo_tick(mut g: Game, dt: f64) {
+    if g.combo <= 0 || dt <= 0.0 {
+        return
+    }
+    g.combo_t -= dt
+    if g.combo_t <= 0.0 {
+        combo_decay(mut g)
+    }
+}
+
+// Evaporation respawn (step_moisture, after step_dew in step()) halves
+// the chain once, noticed on the next step_dew call.
+priv fn combo_check_respawn(mut g: Game) {
+    if g.respawns != g.combo_seen_respawns {
+        g.combo_seen_respawns = g.respawns
+        combo_decay(mut g)
+    }
+}
+
+// World position of golden dew k (k clamped to 0..5). Fixed table:
+// x = river_x(y) + offset, offsets 10.5..13 m into the lateral
+// hazard/prop band normal dew (offsets 3..6 m) never enters. One per
+// zone, two in the hills. Identical table in web/gl/combos.js.
+priv fn golden_pos(k: i64) -> (f64, f64) {
+    let kk = clamp_i64(k, 0, 5)
+    let y = if kk == 0 {
+        -44.0
+    } else if kk == 1 {
+        -112.0
+    } else if kk == 2 {
+        -186.0
+    } else if kk == 3 {
+        -258.0
+    } else if kk == 4 {
+        -292.0
+    } else {
+        -330.0
+    }
+    let offset = if kk == 0 {
+        11.0
+    } else if kk == 1 {
+        -12.0
+    } else if kk == 2 {
+        12.5
+    } else if kk == 3 {
+        -13.0
+    } else if kk == 4 {
+        11.5
+    } else {
+        -10.5
+    }
+    (river_x(y) + offset, y)
+}
+
+// Normal dew placed in each zone (k ranges in the header comment).
+priv fn combo_zone_dew_total(zone: i64) -> i64 {
+    if zone == 0 {
+        6
+    } else if zone == 1 {
+        8
+    } else if zone == 3 {
+        9
+    } else if zone == 4 {
+        5
+    } else {
+        8
+    }
+}
+
+priv fn combo_zone_golden_total(zone: i64) -> i64 {
+    if zone == 3 {
+        2
+    } else {
+        1
+    }
+}
+
+// Collected normal dew in a zone, derived from dew_mask so it can never
+// disagree with the mask. O(36); finish/HUD queries only, not per frame.
+priv fn combo_zone_dew(g: Game, zone: i64) -> i64 {
+    let n: i64 = 0
+    for k in 0i64..36 {
+        if (g.dew_mask & (1u64 << k.to_u64())) != 0u64 {
+            let (_dx, dy) = dew_pos(k)
+            if zone_at(dy) == zone {
+                n += 1
+            }
+        }
+    }
+    n
+}
+
+priv fn combo_zone_golden(g: Game, zone: i64) -> i64 {
+    let n: i64 = 0
+    for k in 0i64..6 {
+        if (g.golden_mask & (1u64 << k.to_u64())) != 0u64 {
+            let (_gx, gy) = golden_pos(k)
+            if zone_at(gy) == zone {
+                n += 1
+            }
+        }
+    }
+    n
+}
+
+priv fn combo_zone_score(g: Game, zone: i64) -> i64 {
+    if zone == 0 {
+        g.zone_score_0
+    } else if zone == 1 {
+        g.zone_score_1
+    } else if zone == 2 {
+        g.zone_score_2
+    } else if zone == 3 {
+        g.zone_score_3
+    } else if zone == 4 {
+        g.zone_score_4
+    } else {
+        0
+    }
+}
+
+// 0..3 stars for a zone: dew + 2*golden points vs the zone total.
+priv fn combo_zone_stars(g: Game, zone: i64) -> i64 {
+    let z = clamp_i64(zone, 0, 4)
+    let total = combo_zone_dew_total(z) + 2 * combo_zone_golden_total(z)
+    let points = combo_zone_dew(g, z) + 2 * combo_zone_golden(g, z)
+    let frac = points.to_f64() / total.to_f64()
+    if frac >= 0.90 {
+        3
+    } else if frac >= 0.65 {
+        2
+    } else if frac >= 0.40 {
+        1
+    } else {
+        0
+    }
+}
+
+// 0..3 finish stars from total score.
+priv fn combo_total_stars(g: Game) -> i64 {
+    if g.score >= 3500 {
+        3
+    } else if g.score >= 1800 {
+        2
+    } else if g.score >= 500 {
+        1
+    } else {
+        0
+    }
+}
+
+
+// ================= race expansion 07-powerups.md =================
+// ================= race 07-powerups =================
+// 25 pickups, 5 per playable zone, all five types in every zone.
+// Types: 0 shade shield (12s), 1 speed splash (6s, +40%),
+// 2 dew magnet (10s, 6.5m dew radius), 3 moisture flask (+35 instant),
+// 4 slow-motion (5s, world_time_scale 0.35). No respawn; re-pickup
+// refreshes a timer to full, never stacks. Placement is a pure function
+// of idx and matches powerupPos() in web/gl/powerups.js exactly.
+
+priv fn power_pos(idx: i64) -> (i64, f64, f64) {
+    let i = clamp_i64(idx, 0, 24)
+    let zone = i / 5
+    let slot = i % 5
+    let kind = (slot - zone + 5) % 5
+    let top: f64 = if zone == 0 {
+        -8.0
+    } else if zone == 1 {
+        -68.0
+    } else if zone == 2 {
+        -148.0
+    } else if zone == 3 {
+        -228.0
+    } else {
+        -306.0
+    }
+    let bottom: f64 = if zone == 0 {
+        -52.0
+    } else if zone == 1 {
+        -132.0
+    } else if zone == 2 {
+        -212.0
+    } else if zone == 3 {
+        -292.0
+    } else {
+        -340.0
+    }
+    let y = top + (bottom - top) * (slot.to_f64() + 0.5) / 5.0
+    let sign = if i % 2 == 0 { 1.0 } else { -1.0 }
+    let offset = sign * (6.5 + ((i * 7) % 3).to_f64() * 1.5)
+    (kind, river_x(y) + offset, y)
+}
+
+// Movement multiplier for the speed splash; step() applies it to the
+// joystick target speed (see hook 5a). Surface factors multiply on top.
+priv fn power_speed_factor(g: Game) -> f64 {
+    if g.speed_t > 0.0 { 1.4 } else { 1.0 }
+}
+
+priv fn power_apply(mut g: Game, kind: i64) {
+    g.power_last_type = kind
+    g.power_pickup_t = 0.8
+    g.splash_t = 0.5
+    g.grow_t = 0.55
+    if kind == 0 {
+        g.shield_t = 12.0
+    } else if kind == 1 {
+        g.speed_t = 6.0
+    } else if kind == 2 {
+        g.magnet_t = 10.0
+    } else if kind == 3 {
+        g.moisture = std.num.min(100.0, g.moisture + 35.0)
+        g.flask_charges += 1
+    } else {
+        g.slowmo_t = 5.0
+    }
+    // Coordinator: if the popup fields (scene 81/82) exist by merge time,
+    // also set popup_id = 3 (power-up) and popup_t here; power_last_type
+    // tells the HUD which label to show.
+}
+
+// Timers first (real dt, never slowed), then pickup check, so a fresh
+// pickup shows its full duration. Call inside state == 1, after
+// step_checkpoints and before step_dew/step_moisture (hook 4), so a
+// magnet/shield/flask grabbed this frame already counts this frame.
+priv fn step_powerups(mut g: Game, dt: f64) {
+    if g.state != 1 || dt <= 0.0 {
+        return
+    }
+    g.shield_t = std.num.max(g.shield_t - dt, 0.0)
+    g.speed_t = std.num.max(g.speed_t - dt, 0.0)
+    g.magnet_t = std.num.max(g.magnet_t - dt, 0.0)
+    g.slowmo_t = std.num.max(g.slowmo_t - dt, 0.0)
+    g.power_pickup_t = std.num.max(g.power_pickup_t - dt, 0.0)
+    for idx in 0i64..25 {
+        let bit = 1u64 << idx.to_u64()
+        if (g.power_mask & bit) == 0u64 {
+            let (kind, px_w, py_w) = power_pos(idx)
+            let oy = g.y - py_w
+            if oy <= 1.8 && oy >= -1.8 {
+                let ox = g.x - px_w
+                if ox * ox + oy * oy <= 3.24 {
+                    g.power_mask = g.power_mask | bit
+                    power_apply(mut g, kind)
+                }
+            }
+        }
+    }
+    g.world_time_scale = if g.slowmo_t > 0.0 { 0.35 } else { 1.0 }
+}
+
+
+// ================= race expansion 08-critters.md =================
+// ================= race 08-critters.md =================
+// --- Critters: sun sprite (stateful chase), beetles + birds (pure
+// functions of time_s; tables duplicated in web/gl/critters.js) ---
+
+priv fn critter_river_x(y: f64) -> f64 {
+    18.0 * std.f64.sin(y * 0.018) + 10.0 * std.f64.sin(y * 0.007 + 1.7)
+}
+
+priv fn critter_fract(v: f64) -> f64 {
+    v - floor_i64(v).to_f64()
+}
+
+priv fn critter_set_event(mut g: Game, id: i64) {
+    g.critter_event = id
+    g.critter_event_seq += 1
+    g.critter_event_t = 0.6
+}
+
+// Beetle k (0..5) ground position at time t. Forest patrols crossing the
+// river corridor; max speed ~2.96 m/s (droplet: 4.6). Table per k:
+// (center_y, river_offset, patrol_amp, period_s, phase01).
+priv fn critter_beetle_pos(k: i64, t: f64) -> (f64, f64) {
+    let cy: f64 = -152.0
+    let off: f64 = -2.0
+    let amp: f64 = 6.0
+    let period: f64 = 13.0
+    let phase: f64 = 0.0
+    if k == 1 {
+        cy = -166.0
+        off = 2.5
+        amp = 7.0
+        period = 15.0
+        phase = 0.37
+    } else if k == 2 {
+        cy = -180.0
+        off = -1.0
+        amp = 5.5
+        period = 12.0
+        phase = 0.71
+    } else if k == 3 {
+        cy = -194.0
+        off = 3.0
+        amp = 7.5
+        period = 16.0
+        phase = 0.19
+    } else if k == 4 {
+        cy = -207.0
+        off = -3.0
+        amp = 6.5
+        period = 14.0
+        phase = 0.53
+    } else if k >= 5 {
+        cy = -216.0
+        off = 1.0
+        amp = 5.0
+        period = 12.5
+        phase = 0.86
+    }
+    let w = 6.283185307179586 / period
+    let x = critter_river_x(cy) + off + amp * std.f64.sin(w * t + phase * 6.283185307179586)
+    let y = cy + 1.1 * std.f64.sin(6.283185307179586 / (period * 1.7) * t + phase * 4.0)
+    (x, y)
+}
+
+// Bird k (0..4): (x, y, altitude, swoop01). swoop01 is 0..1 on the low
+// pass across river_x(cy) +/- 18 m, -1 on the high return leg. Altitude
+// dips to 0.85 m at mid-swoop. Table per k: (center_y, dir, period, phase).
+priv fn critter_bird_pos(k: i64, t: f64) -> (f64, f64, f64, f64) {
+    let cy: f64 = -238.0
+    let dir: f64 = 1.0
+    let period: f64 = 15.0
+    let phase: f64 = 0.0
+    if k == 1 {
+        cy = -264.0
+        dir = -1.0
+        period = 17.0
+        phase = 0.42
+    } else if k == 2 {
+        cy = -288.0
+        dir = 1.0
+        period = 14.0
+        phase = 0.73
+    } else if k == 3 {
+        cy = -312.0
+        dir = -1.0
+        period = 13.0
+        phase = 0.25
+    } else if k >= 4 {
+        cy = -334.0
+        dir = 1.0
+        period = 15.5
+        phase = 0.61
+    }
+    let cx = critter_river_x(cy)
+    let u = critter_fract(t / period + phase)
+    if u < 0.42 {
+        let s = u / 0.42
+        let sn = std.f64.sin(3.141592653589793 * s)
+        let d = 1.0 - sn
+        (cx + dir * (-18.0 + 36.0 * s), cy + 2.8 * sn,
+            0.85 + 6.4 * d * d * (0.35 + 0.65 * d), s)
+    } else {
+        let v = (u - 0.42) / 0.58
+        let sv = v * v * (3.0 - 2.0 * v)
+        let sn = std.f64.sin(3.141592653589793 * v)
+        (cx + dir * (18.0 - 36.0 * sv), cy - 6.0 * sn, 7.25 + 2.5 * sn, -1.0)
+    }
+}
+
+// Nearest beetle to the droplet: (x, y, dist).
+priv fn critter_nearest_beetle(g: Game) -> (f64, f64, f64) {
+    let bx: f64 = -999.0
+    let by: f64 = -999.0
+    let bd: f64 = 1000000.0
+    let k: i64 = 0
+    while k < 6 {
+        let (x, y) = critter_beetle_pos(k, g.time_s)
+        let dx = g.x - x
+        let dy = g.y - y
+        let d = std.f64.sqrt(dx * dx + dy * dy)
+        if d < bd {
+            bd = d
+            bx = x
+            by = y
+        }
+        k += 1
+    }
+    (bx, by, bd)
+}
+
+// Nearest bird to the droplet: (x, y, dist, altitude, swoop01).
+priv fn critter_nearest_bird(g: Game) -> (f64, f64, f64, f64, f64) {
+    let bx: f64 = -999.0
+    let by: f64 = -999.0
+    let bd: f64 = 1000000.0
+    let balt: f64 = 99.0
+    let bswoop: f64 = -1.0
+    let k: i64 = 0
+    while k < 5 {
+        let (x, y, alt, swoop) = critter_bird_pos(k, g.time_s)
+        let dx = g.x - x
+        let dy = g.y - y
+        let d = std.f64.sqrt(dx * dx + dy * dy)
+        if d < bd {
+            bd = d
+            bx = x
+            by = y
+            balt = alt
+            bswoop = swoop
+        }
+        k += 1
+    }
+    (bx, by, bd, balt, bswoop)
+}
+
+// Critter sim. Call after step_moisture (fresh shade), state 1 only.
+// Sun sprite state rules: spawn in desert/beach when unsheltered and not
+// resting; chase at 1.35/1.55 m/s to a 2.2 m standoff; aura (4.5 m) drains
+// moisture but never below 12; 6 s of aura contact forces a 5 s rest;
+// shade/rain/river/wrong zone makes it retreat at 3.0 m/s and despawn
+// past 22 m. Beetle bump: knockback + combo reset. Bird hit: slow+splash.
+// Shared 1.2 s immunity (critter_cd_t); jumping dodges both ground hits.
+priv fn step_critters(mut g: Game, dt: f64) {
+    if dt <= 0.0 || g.state != 1 {
+        g.critter_threat = 0.0
+        return
+    }
+    let step_dt = std.f64.clamp(dt, 0.0, 0.05)
+    if g.critter_cd_t > 0.0 {
+        g.critter_cd_t = std.num.max(g.critter_cd_t - step_dt, 0.0)
+    }
+    if g.critter_slow_t > 0.0 {
+        g.critter_slow_t = std.num.max(g.critter_slow_t - step_dt, 0.0)
+        // Bird-hit slow: hard speed cap, re-applied every step.
+        let sp = std.f64.sqrt(g.vel_x * g.vel_x + g.vel_y * g.vel_y)
+        if sp > 2.2 {
+            g.vel_x = g.vel_x / sp * 2.2
+            g.vel_y = g.vel_y / sp * 2.2
+        }
+    }
+    if g.sun_rest_t > 0.0 {
+        g.sun_rest_t = std.num.max(g.sun_rest_t - step_dt, 0.0)
+    }
+    if g.critter_event_t > 0.0 {
+        g.critter_event_t = std.num.max(g.critter_event_t - step_dt, 0.0)
+    }
+
+    let threat: f64 = 0.0
+    let zone = zone_at(g.y)
+    let sheltered = g.shade >= 0.55 || g.rain_t > 0.25
+        || g.ground_kind == 6 || g.ground_kind == 7
+
+    // --- Sun sprite (desert + beach) ---
+    if (zone == 1 || zone == 4) && g.sun_active < 0.5
+        && g.sun_rest_t <= 0.0 && !sheltered {
+        g.sun_x = std.f64.clamp(g.x - 9.0, -88.0, 88.0)
+        g.sun_y = g.y - 11.0
+        g.sun_active = 1.0
+        g.sun_close_t = 0.0
+        critter_set_event(mut g, 1)
+    }
+    if g.sun_active >= 0.5 {
+        let dx = g.x - g.sun_x
+        let dy = g.y - g.sun_y
+        let dist = std.f64.sqrt(dx * dx + dy * dy)
+        let retreating = sheltered || g.sun_rest_t > 0.0
+            || (zone != 1 && zone != 4)
+        if retreating {
+            // Flee directly away from the droplet (northwest if on top).
+            let ax: f64 = -0.7071
+            let ay: f64 = -0.7071
+            if dist > 0.01 {
+                ax = -dx / dist
+                ay = -dy / dist
+            }
+            g.sun_x += ax * 3.0 * step_dt
+            g.sun_y += ay * 3.0 * step_dt
+            g.sun_close_t = std.num.max(g.sun_close_t - step_dt * 0.5, 0.0)
+            let ndx = g.x - g.sun_x
+            let ndy = g.y - g.sun_y
+            if ndx * ndx + ndy * ndy > 484.0 {
+                g.sun_active = 0.0
+                g.sun_x = -999.0
+                g.sun_y = -999.0
+            } else {
+                threat = std.num.max(threat,
+                    std.f64.clamp(1.0 - dist / 14.0, 0.0, 1.0) * 0.35)
+            }
+        } else {
+            // Chase to the 2.2 m standoff, never overshooting it.
+            let speed = if zone == 4 { 1.55 } else { 1.35 }
+            if dist > 2.2 {
+                let mv = std.num.min(speed * step_dt, dist - 2.2)
+                g.sun_x += dx / dist * mv
+                g.sun_y += dy / dist * mv
+            } else if dist > 0.01 {
+                let mv = std.num.min(1.0 * step_dt, 2.2 - dist)
+                g.sun_x -= dx / dist * mv
+                g.sun_y -= dy / dist * mv
+            }
+            // Slow tangential orbit sway so it circles instead of parking.
+            if dist > 0.01 {
+                let sway = std.f64.sin(g.time_s * 0.7) * 0.35 * step_dt
+                g.sun_x += -dy / dist * sway
+                g.sun_y += dx / dist * sway
+            }
+            let ndx = g.x - g.sun_x
+            let ndy = g.y - g.sun_y
+            let ndist = std.f64.sqrt(ndx * ndx + ndy * ndy)
+            if ndist < 4.5 {
+                // Heat aura. Floor of 12: the sun alone cannot evaporate
+                // the droplet; base zone drain still applies separately.
+                if g.moisture > 12.0 {
+                    let drain = 2.4 * (1.0 - ndist / 4.5)
+                    g.moisture = std.num.max(g.moisture - drain * step_dt, 12.0)
+                }
+                g.sun_close_t += step_dt
+                if g.sun_close_t >= 6.0 {
+                    g.sun_close_t = 0.0
+                    g.sun_rest_t = 5.0
+                    critter_set_event(mut g, 4)
+                }
+            } else {
+                g.sun_close_t = std.num.max(g.sun_close_t - step_dt * 0.5, 0.0)
+            }
+            threat = std.num.max(threat, std.f64.clamp(1.0 - ndist / 9.0, 0.0, 1.0))
+        }
+    }
+
+    // --- Thirsty beetles (forest) ---
+    let (bx, by, bd) = critter_nearest_beetle(g)
+    if bd < 6.0 {
+        threat = std.num.max(threat,
+            std.f64.clamp(1.0 - bd / 6.0, 0.0, 1.0) * 0.85)
+    }
+    if bd < 0.95 && g.jump_z <= 0.4 && g.critter_cd_t <= 0.0 {
+        let dx = g.x - bx
+        let dy = g.y - by
+        let ax: f64 = -g.heading_x
+        let ay: f64 = -g.heading_y
+        if bd > 0.01 {
+            ax = dx / bd
+            ay = dy / bd
+        }
+        g.vel_x = ax * 3.4
+        g.vel_y = ay * 3.4
+        g.combo = 0
+        g.combo_t = 0.0
+        g.critter_cd_t = 1.2
+        g.hurt_t = std.num.max(g.hurt_t, 0.3)
+        g.wob_v = g.wob_v - 1.2
+        critter_set_event(mut g, 2)
+    }
+
+    // --- Swooping birds (hills + beach) ---
+    let (wx, wy, wd, walt, wswoop) = critter_nearest_bird(g)
+    if wswoop >= 0.0 {
+        let dive = std.f64.clamp((3.2 - walt) / 2.35, 0.0, 1.0)
+        threat = std.num.max(threat,
+            std.f64.clamp(1.0 - wd / 8.0, 0.0, 1.0) * dive)
+    }
+    if wswoop >= 0.0 && walt < 1.6 && wd < 1.15
+        && g.jump_z <= 0.45 && g.critter_cd_t <= 0.0 {
+        g.vel_x = g.vel_x * 0.35
+        g.vel_y = g.vel_y * 0.35
+        g.critter_slow_t = 1.4
+        g.critter_cd_t = 1.2
+        g.splash_t = std.num.max(g.splash_t, 0.45)
+        g.hurt_t = std.num.max(g.hurt_t, 0.35)
+        g.wob_v = g.wob_v - 1.4
+        critter_set_event(mut g, 3)
+    }
+    let _wx = wx
+    let _wy = wy
+
+    // Threat rises instantly (telegraph), decays smoothly.
+    if threat > g.critter_threat {
+        g.critter_threat = threat
+    } else {
+        g.critter_threat = std.num.max(
+            g.critter_threat - step_dt * 1.5, threat)
+    }
+}
+
+
+// ================= race expansion 09-life.md =================
+// How alive the world feels, 0..1: lush plain/forest teem, the desert
+// is sparse, forest shade adds more, and the whole world breathes on a
+// slow ~2 minute cycle. Pure function of zone/shade/time; the JS painter
+// (web/gl/life.js) mirrors this formula as its fallback when scene[78]
+// is absent, and scales critter counts / firefly glow by the value.
+priv fn ambient_life_target(zone: i64, shade: f64, time_s: f64) -> f64 {
+    let base: f64 = if zone == 0 {
+        0.95
+    } else if zone == 1 {
+        0.35
+    } else if zone == 2 {
+        0.90
+    } else if zone == 3 {
+        0.60
+    } else if zone == 4 {
+        0.80
+    } else {
+        0.70
+    }
+    let shade_bonus = if zone == 2 { 0.15 * std.f64.clamp(shade, 0.0, 1.0) } else { 0.0 }
+    std.f64.clamp(base + shade_bonus + 0.08 * std.f64.sin(time_s * 0.05), 0.0, 1.0)
+}
+
+// Ease ambient_life toward its target so zone changes melt instead of
+// popping critter counts. O(1), no allocation.
+priv fn step_life(mut g: Game, dt: f64) {
+    if dt <= 0.0 {
+        return
+    }
+    let target = ambient_life_target(g.zone, g.shade, g.time_s)
+    let k = std.num.min(dt * 0.6, 1.0)
+    g.ambient_life = std.f64.clamp(g.ambient_life + (target - g.ambient_life) * k, 0.0, 1.0)
+}
+
+
+// ================= race expansion 10-feedback.md =================
+// --- 10 feedback: vignette / popup / shake (scene 80-83) ---
+priv fn fb_clamp01(v: f64) -> f64 {
+    std.f64.clamp(v, 0.0, 1.0)
+}
+
+priv fn fb_popup_duration(id: i64) -> f64 {
+    if id == 1 {
+        1.6
+    } else if id == 2 {
+        2.0
+    } else if id == 3 {
+        2.0
+    } else if id == 4 {
+        2.4
+    } else if id == 5 {
+        2.2
+    } else if id == 6 {
+        3.2
+    } else if id == 7 {
+        1.2
+    } else if id == 8 {
+        2.2
+    } else {
+        0.0
+    }
+}
+
+priv fn fb_popup_priority(id: i64) -> i64 {
+    if id == 6 {
+        100
+    } else if id == 4 {
+        80
+    } else if id == 2 {
+        70
+    } else if id == 3 {
+        60
+    } else if id == 7 {
+        55
+    } else if id == 8 {
+        50
+    } else if id == 1 {
+        40
+    } else if id == 5 {
+        30
+    } else {
+        0
+    }
+}
+
+// Request a popup (ids per CONTRACT). Lower priority never stomps a popup
+// with >0.35s left; a fresh duplicate of the showing popup is ignored, so
+// edge detection below and explicit coordinator calls can coexist.
+priv fn feedback_popup(mut g: Game, id: i64) {
+    if id < 1 || id > 8 {
+        return
+    }
+    let prio = fb_popup_priority(id)
+    if g.fb_popup_t > 0.35 && prio < g.fb_popup_prio {
+        return
+    }
+    if id == g.fb_popup_id && g.fb_popup_t > fb_popup_duration(id) - 0.3 {
+        return
+    }
+    g.fb_popup_id = id
+    g.fb_popup_t = fb_popup_duration(id)
+    g.fb_popup_prio = prio
+}
+
+priv fn fb_power_mask(g: Game) -> i64 {
+    let mask: i64 = 0
+    if g.shield_t > 0.0 {
+        mask = mask + 1
+    }
+    if g.speed_t > 0.0 {
+        mask = mask + 2
+    }
+    if g.magnet_t > 0.0 {
+        mask = mask + 4
+    }
+    if g.slowmo_t > 0.0 {
+        mask = mask + 8
+    }
+    mask
+}
+
+priv fn fb_vignette_target(g: Game) -> f64 {
+    if g.state != 1 {
+        return 0.0
+    }
+    let dry = fb_clamp01((35.0 - g.moisture) / 35.0)
+    let target = dry * dry
+    target = std.num.max(target, fb_clamp01(g.hz_danger) * 0.8)
+    target = std.num.max(target, fb_clamp01(g.hz_heat) * 0.45)
+    target = std.num.max(target, fb_clamp01(g.obstacle_near) * 0.35)
+    target = std.num.max(target, fb_clamp01(g.hurt_t / 0.5) * 0.55)
+    fb_clamp01(target)
+}
+
+// Runs last each step (after hazards/checkpoints/dew/moisture/jump and the
+// race/combo/power-up/weather hooks) so it sees this frame's final fields.
+// Also runs on the ending screen so the medal popup can show and decay.
+priv fn step_feedback(mut g: Game, dt: f64) {
+    if dt <= 0.0 {
+        return
+    }
+    // Popup timer counts down; id clears at zero.
+    if g.fb_popup_t > 0.0 {
+        g.fb_popup_t = std.num.max(g.fb_popup_t - dt, 0.0)
+        if g.fb_popup_t <= 0.0 {
+            g.fb_popup_id = 0
+            g.fb_popup_prio = 0
+        }
+    }
+    if g.fb_danger_cool > 0.0 {
+        g.fb_danger_cool = std.num.max(g.fb_danger_cool - dt, 0.0)
+    }
+    // Vignette: fast attack, slow release (no flicker at thresholds).
+    let target = fb_vignette_target(g)
+    let rate = if target > g.fb_vignette { 5.0 } else { 1.6 }
+    let k = dt * rate / (1.0 + dt * rate)
+    g.fb_vignette = fb_clamp01(g.fb_vignette + (target - g.fb_vignette) * k)
+    // Shake decay; impulses below are edge-triggered, after decay.
+    g.fb_shake = g.fb_shake / (1.0 + 6.0 * dt)
+    if g.fb_shake < 0.001 {
+        g.fb_shake = 0.0
+    }
+    if g.state == 1 {
+        if g.obstacle_hit_t > 0.3 && g.fb_prev_hit_t <= 0.05 {
+            g.fb_shake = std.num.max(g.fb_shake, 0.85)
+            feedback_popup(mut g, 7)
+        }
+        if g.hurt_t > 0.3 && g.fb_prev_hurt_t <= 0.05 {
+            g.fb_shake = std.num.max(g.fb_shake, 0.55)
+        }
+        if g.respawns > g.fb_prev_respawns {
+            g.fb_shake = std.num.max(g.fb_shake, 0.7)
+        }
+        if g.combo > g.fb_prev_combo && (g.combo == 2 || g.combo % 5 == 0) {
+            feedback_popup(mut g, 1)
+        }
+        if g.golden_count > g.fb_prev_golden {
+            feedback_popup(mut g, 2)
+        }
+        let mask = fb_power_mask(g)
+        if mask > g.fb_prev_power_mask || g.flask_charges > g.fb_prev_flask {
+            feedback_popup(mut g, 3)
+        }
+        g.fb_prev_power_mask = mask
+        // split_idx: -1 sentinel syncs first sight (race start) silently.
+        if g.fb_prev_split >= 0 && g.race_split_idx > g.fb_prev_split && g.race_phase == 1 {
+            feedback_popup(mut g, 4)
+        }
+        if g.moisture < 25.0 && g.fb_prev_moisture >= 25.0 && g.fb_danger_cool <= 0.0 {
+            feedback_popup(mut g, 5)
+            g.fb_danger_cool = 6.0
+        }
+        if g.rain_t >= 0.25 && g.fb_prev_rain_t < 0.25 && g.moisture < 70.0 {
+            feedback_popup(mut g, 8)
+        }
+    }
+    // Medal can land the same frame state flips to ending: check always.
+    if g.race_medal > g.fb_prev_medal && g.race_medal > 0 {
+        feedback_popup(mut g, 6)
+    }
+    g.fb_prev_combo = g.combo
+    g.fb_prev_golden = g.golden_count
+    g.fb_prev_split = g.race_split_idx
+    g.fb_prev_medal = g.race_medal
+    g.fb_prev_respawns = g.respawns
+    g.fb_prev_flask = g.flask_charges
+    g.fb_prev_moisture = g.moisture
+    g.fb_prev_hit_t = g.obstacle_hit_t
+    g.fb_prev_hurt_t = g.hurt_t
+    g.fb_prev_rain_t = g.rain_t
+}
+
+
+// step_dew replacement (combos + magnet)
+// Pickup check, once per step after movement. Dew radius 1.6m, golden
+// radius 1.4m. Sets the mask bit, counts the drop, refills moisture
+// (+18 dew / +30 golden, capped at 100), triggers the splash timer,
+// and feeds the combo chain. The combo window ticks at the end.
+priv fn step_dew(mut g: Game, dt: f64) {
+    combo_check_respawn(mut g)
+    let dew_r2 = if g.magnet_t > 0.0 { 42.25 } else { 2.56 }
+    for k in 0..36 {
+        let bit = 1u64 << k
+        if (g.dew_mask & bit) == 0u64 {
+            let (dx, dy) = dew_pos(k.to_i64())
+            let ox = g.x - dx
+            let oy = g.y - dy
+            if ox * ox + oy * oy <= dew_r2 {
+                g.dew_mask = g.dew_mask | bit
+                g.dew_count += 1
+                g.moisture = std.num.min(100.0, g.moisture + 18.0)
+                g.splash_t = 0.5
+                g.grow_t = 0.55
+                g.dew_anim_t = 0.45
+                g.dew_from_x = dx
+                g.dew_from_y = dy
+                g.wob_v = g.wob_v + 1.1
+                combo_on_collect(mut g, 10, zone_at(dy), false)
+            }
+        }
+    }
+    for k in 0i64..6 {
+        let bit = 1u64 << k.to_u64()
+        if (g.golden_mask & bit) == 0u64 {
+            let (gx, gy) = golden_pos(k)
+            let ox = g.x - gx
+            let oy = g.y - gy
+            if ox * ox + oy * oy <= 1.96 {
+                g.golden_mask = g.golden_mask | bit
+                g.golden_count += 1
+                g.moisture = std.num.min(100.0, g.moisture + 30.0)
+                g.splash_t = std.num.max(g.splash_t, 0.7)
+                g.grow_t = 0.8
+                g.dew_anim_t = 0.45
+                g.dew_from_x = gx
+                g.dew_from_y = gy
+                g.wob_v = g.wob_v + 1.6
+                combo_on_collect(mut g, 50, zone_at(gy), true)
+            }
+        }
+    }
+    combo_tick(mut g, dt)
+}
+
 // --- QA playtest bot (worker 19): test-only helpers, no production use ---
 
 priv fn qa_river_x(y: f64) -> f64 {
@@ -10104,6 +12281,13 @@ test "intro tap starts, jump button jumps, pause toggles" {
     assert g.state == 0
     touch(mut g, 0, 540.0, 1200.0, 1u32, 1080.0, 2400.0)
     assert g.state == 1
+    touch(mut g, 1, 885.0, 2016.0, 1u32, 1080.0, 2400.0)
+    assert g.jump_v == 0.0
+    touch(mut g, 1, 885.0, 2016.0, 0u32, 1080.0, 2400.0)
+    for _ in 0..180 {
+        step(mut g, 17)
+    }
+    assert g.race_phase == 1
     touch(mut g, 1, 885.0, 2016.0, 1u32, 1080.0, 2400.0)
     assert g.jump_v > 0.0
     touch(mut g, 1, 885.0, 2016.0, 0u32, 1080.0, 2400.0)
@@ -10385,13 +12569,13 @@ test "dew placement runs spawn to beach, weaving across the river" {
 test "step_dew collects a drop the player stands on, once" {
     let (dx, dy) = dew_pos(3)
     let g = Game { x: dx, y: dy, moisture: 50.0 }
-    step_dew(mut g)
+    step_dew(mut g, 0.0)
     assert g.dew_count == 1
     assert (g.dew_mask & (1u64 << 3u64)) != 0u64
     assert g.moisture == 68.0
     assert g.splash_t == 0.5
     // Collected drops cannot be collected again.
-    step_dew(mut g)
+    step_dew(mut g, 0.0)
     assert g.dew_count == 1
     assert g.moisture == 68.0
 }
@@ -10399,11 +12583,11 @@ test "step_dew collects a drop the player stands on, once" {
 test "step_dew pickup radius is 1.6m and moisture caps at 100" {
     let (dx, dy) = dew_pos(4)
     let near = Game { x: dx + 1.5, y: dy, moisture: 95.0 }
-    step_dew(mut near)
+    step_dew(mut near, 0.0)
     assert near.dew_count == 1
     assert near.moisture == 100.0
     let far = Game { x: dx + 1.7, y: dy, moisture: 95.0 }
-    step_dew(mut far)
+    step_dew(mut far, 0.0)
     assert far.dew_count == 0
     assert far.dew_mask == 0u64
     assert far.moisture == 95.0
@@ -10412,7 +12596,7 @@ test "step_dew pickup radius is 1.6m and moisture caps at 100" {
 
 test "step_dew does nothing at spawn" {
     let g = Game { moisture: 40.0 }
-    step_dew(mut g)
+    step_dew(mut g, 0.0)
     assert g.dew_count == 0
     assert g.moisture == 40.0
 }
@@ -11284,10 +13468,10 @@ test "scene export: teleport + step values via handle" {
     let handle = game_create()
     game_teleport(handle, 10, -100, 1u32)
     game_step(handle, 16u32)
-    let buf: Vec<f32> = Vec.filled(40, 0.0f32)
+    let buf: Vec<f32> = Vec.filled(128, 0.0f32)
     let out = buf.items.slice_mut(0, buf.len())
     let n = game_scene(handle, mut out)
-    assert n == 40u32
+    assert n == 128u32
     assert buf[0].to_f64() == 10.0
     assert buf[1].to_f64() == -100.0
     assert buf[4].to_f64() == 0.0
@@ -11320,9 +13504,9 @@ test "scene export: field layout, dew mask split, joy clamp" {
     }
     // Bits 0 and 17 in lo, bits 18 and 35 in hi: each half = 1 + 2^17.
     g.dew_mask = 1u64 | (1u64 << 17u64) | (1u64 << 18u64) | (1u64 << 35u64)
-    let buf: Vec<f32> = Vec.filled(40, 0.0f32)
+    let buf: Vec<f32> = Vec.filled(128, 0.0f32)
     let out = buf.items.slice_mut(0, buf.len())
-    assert scene_write(g, mut out) == 40u32
+    assert scene_write(g, mut out) == 128u32
     assert buf[0].to_f64() == 12.5
     assert buf[1].to_f64() == -210.0
     assert buf[2].to_f64() == 1.5
@@ -11363,9 +13547,9 @@ test "scene export: short buffer untouched, joystick step moves" {
     for _ in 0..60 {
         step(mut g, 16)
     }
-    let buf: Vec<f32> = Vec.filled(40, 0.0f32)
+    let buf: Vec<f32> = Vec.filled(128, 0.0f32)
     let out = buf.items.slice_mut(0, buf.len())
-    assert scene_write(g, mut out) == 40u32
+    assert scene_write(g, mut out) == 128u32
     assert buf[1].to_f64() < -1.0
     assert buf[3].to_f64() < 0.0
     assert buf[32].to_f64() == 1.0
@@ -11374,8 +13558,1201 @@ test "scene export: short buffer untouched, joystick step moves" {
     assert buf[35].to_f64() == 1.0
     touch(mut g, 0, 248.0, 1900.0, 0u32, 1080.0, 2400.0)
     let out2 = buf.items.slice_mut(0, buf.len())
-    assert scene_write(g, mut out2) == 40u32
+    assert scene_write(g, mut out2) == 128u32
     assert buf[32].to_f64() == 0.0
     assert buf[33].to_f64() == 0.0
     assert buf[34].to_f64() == 0.0
 }
+
+// race expansion tests 01-race.md
+test "race countdown locks the droplet, then GO starts the clock" {
+    let g = Game { screen_w: 1080.0, screen_h: 2400.0, state: 1 }
+    race_reset(mut g)
+    assert g.race_phase == 0 && g.countdown_t == 3.0
+    touch(mut g, 0, 248.0, 1900.0, 1u32, 1080.0, 2400.0)
+    for _ in 0..60 {
+        step(mut g, 17)
+    }
+    // ~1 s into the countdown: full joystick, zero movement, clock at 0.
+    assert g.x == 0.0 && g.y == 0.0
+    assert g.race_time_s == 0.0
+    assert g.countdown_t > 1.9 && g.countdown_t < 2.1
+    for _ in 0..140 {
+        step(mut g, 17)
+    }
+    // Countdown over: racing, droplet flowing north, clock running and
+    // excluding the 3 s countdown.
+    assert g.race_phase == 1 && g.countdown_t == -1.0
+    assert g.y < -0.05
+    assert g.race_time_s > 0.0 && g.race_time_s < 1.0
+}
+
+test "race splits fire at zone boundaries with delta vs par" {
+    let g = Game { state: 1, y: -61.0, race_time_s: 40.0 }
+    step(mut g, 16)
+    assert g.race_split_idx == 1
+    assert g.race_split_delta_s < -4.9 && g.race_split_delta_s > -5.0
+    // Respawn-style move back south: split does not regress or re-fire.
+    g.y = -30.0
+    step(mut g, 16)
+    assert g.race_split_idx == 1
+    // Crossing several boundaries at once records the latest split.
+    g.y = -230.0
+    g.race_time_s = 200.0
+    step(mut g, 16)
+    assert g.race_split_idx == 3
+    assert g.race_split_delta_s > 15.0 && g.race_split_delta_s < 15.1
+}
+
+test "race finish sets phase, medal and finished_s from race time" {
+    let g = Game { state: 1, y: -353.0, race_time_s: 250.0, time_s: 253.0 }
+    step(mut g, 16)
+    assert g.state == 2
+    assert g.race_phase == 2
+    assert g.race_split_idx == 6
+    assert g.race_medal == 3
+    assert g.finished_s > 250.0 && g.finished_s < 250.1
+    assert g.race_split_delta_s < -49.9 && g.race_split_delta_s > -50.0
+}
+
+test "race medal thresholds and par table" {
+    assert race_medal_for(255.0) == 3
+    assert race_medal_for(255.1) == 2
+    assert race_medal_for(300.0) == 2
+    assert race_medal_for(300.1) == 1
+    assert race_medal_for(390.0) == 1
+    assert race_medal_for(390.1) == 0
+    assert race_par_total() == 300.0
+    assert race_split_par(5) == race_par_total()
+    for idx in 1i64..6i64 {
+        assert race_split_par(idx) > race_split_par(idx - 1)
+        assert race_split_y(idx) < race_split_y(idx - 1)
+    }
+}
+
+test "race clock freezes while paused and reset re-arms" {
+    let g = Game { state: 3, race_time_s: 10.0 }
+    step(mut g, 50)
+    assert g.race_time_s == 10.0
+    race_reset(mut g)
+    assert g.race_phase == 0 && g.countdown_t == 3.0
+    assert g.race_time_s == 0.0 && g.race_split_idx == 0
+    assert g.race_split_delta_s == 0.0 && g.race_medal == 0
+    // Direct construction defaults to racing (existing tests unchanged).
+    let direct = Game { state: 1 }
+    assert direct.race_phase == 1 && direct.countdown_t == -1.0
+}
+
+
+// race expansion tests 02-obstacles.md
+test "obstacle table: kinds by zone, jumpable, always a 3m gap" {
+    let prev_y0: f64 = 100.0
+    for i in 0..13 {
+        let (kind, y0, radius, clear_z) = obstacle_row(i.to_i64())
+        let (amp, omega, _phase, off) = obstacle_motion(i.to_i64())
+        assert kind >= 0 && kind <= 2
+        assert clear_z > 0.4 && clear_z < 0.91
+        assert omega > 0.4 && omega < 1.1
+        assert prev_y0 - y0 >= 18.0
+        prev_y0 = y0
+        // Kinds live in their zones; anchors keep clear of puddles.
+        if kind == 0 {
+            assert (y0 < -60.0 && y0 > -140.0) || (y0 < -220.0 && y0 > -300.0)
+            // Blocked width in the 18 m corridor leaves a >= 3 m gap.
+            assert 2.0 * (radius + 0.45) <= 15.0
+        } else if kind == 1 {
+            assert y0 < -140.0 && y0 > -220.0
+            assert std.f64.abs(off) + 1.7 + radius + 0.45 <= 6.0
+        } else {
+            assert y0 > -60.0 || (y0 < -300.0 && y0 > -345.0)
+            // Arm reaches <= 0.8 m past centre: opposite gap is wide.
+            assert amp - std.f64.abs(off) + radius + 0.45 <= 6.0
+        }
+        assert std.f64.abs(y0 + 55.0) >= 7.0 && std.f64.abs(y0 + 135.0) >= 7.0
+        assert std.f64.abs(y0 + 215.0) >= 7.0 && std.f64.abs(y0 + 295.0) >= 7.0
+        assert std.f64.abs(y0 + 338.0) >= 7.0
+    }
+}
+
+test "obstacle pose is a pure function of time" {
+    // Hills boulder (row 8) at t=10: river_x(-242) + 7*sin(0.74*10 + 2.1).
+    let (cx, cy) = obstacle_center(8, 10.0)
+    assert cx > 16.35 && cx < 16.45
+    assert cy == -242.0
+    let (ax, ay, bx, by) = obstacle_pose(8, 10.0)
+    assert ax == cx && bx == cx && ay == -242.0 && by == -242.0
+    // Same time, same pose, every call.
+    let (cx2, _cy2) = obstacle_center(8, 10.0)
+    assert cx2 == cx
+}
+
+test "boulder hit pushes out, slows, sets obstacle_hit_t" {
+    // Desert boulder (row 2) centred on the river when sin term is 0.
+    let t0 = (6.2831853 - 1.3) / 0.62
+    let cx = obstacle_river_x(-80.0)
+    let g = Game { x: cx, y: -80.0, vel_y: -4.6, moisture: 100.0, time_s: t0 }
+    step_obstacles(mut g, 0.016)
+    assert g.obstacle_hit_t == 0.6
+    assert g.obstacle_slow_t > 0.3
+    assert g.obstacle_near == 1.0
+    assert g.y > -80.0
+    assert std.f64.abs(g.vel_y) < 4.6
+    assert g.moisture == 100.0
+}
+
+test "jump clears boulder and log, near warning damps" {
+    let t0 = (6.2831853 - 1.3) / 0.62
+    let cx = obstacle_river_x(-80.0)
+    let g = Game { x: cx, y: -80.0, jump_z: 0.85, time_s: t0 }
+    step_obstacles(mut g, 0.016)
+    assert g.obstacle_hit_t == 0.0
+    assert g.y == -80.0
+    assert g.obstacle_near <= 0.3
+    // Forest log (row 5) centred at y=-160 when its sin term is 0.
+    let t1 = (6.2831853 - 0.4) / 0.85
+    let lx = obstacle_river_x(-160.0) + 2.9
+    let h = Game { x: lx, y: -160.0, jump_z: 0.8, time_s: t1 }
+    step_obstacles(mut h, 0.016)
+    assert h.obstacle_hit_t == 0.0
+    assert h.y == -160.0
+    // On the ground the same log does hit.
+    let k = Game { x: lx, y: -160.0, vel_y: -4.6, time_s: t1 }
+    step_obstacles(mut k, 0.016)
+    assert k.obstacle_hit_t == 0.6
+}
+
+test "obstacle hit cooldown: push-out always, impulse once" {
+    let t0 = (6.2831853 - 1.3) / 0.62
+    let cx = obstacle_river_x(-80.0)
+    let g = Game { x: cx, y: -80.0, time_s: t0 }
+    step_obstacles(mut g, 0.016)
+    assert g.obstacle_hit_t == 0.6
+    // Back inside during the cooldown: pushed out, timer not refreshed.
+    g.x = cx
+    g.y = -80.0
+    step_obstacles(mut g, 0.016)
+    assert g.y > -80.0
+    assert g.obstacle_hit_t > 0.5 && g.obstacle_hit_t < 0.6
+    // After the cooldown expires, contact hits again.
+    g.x = cx
+    g.y = -80.0
+    step_obstacles(mut g, 0.7)
+    assert g.obstacle_hit_t == 0.6
+}
+
+test "gate arm hits, hub disc blocks even while jumping" {
+    // Plain windmill (row 0): theta = 0 puts the arm along x.
+    let t0 = (6.2831853 - 0.7) / 0.50
+    let hub_x = obstacle_river_x(-28.0) + 4.6
+    let g = Game { x: hub_x - 2.0, y: -28.0, vel_y: -4.6, time_s: t0 }
+    step_obstacles(mut g, 0.016)
+    assert g.obstacle_hit_t == 0.6
+    assert g.y > -28.0
+    // Standing in the tower footprint at jump apex still collides.
+    let h = Game { x: hub_x, y: -28.0, jump_z: 0.9, time_s: t0 + 1.0 }
+    step_obstacles(mut h, 0.016)
+    assert h.obstacle_hit_t == 0.6
+}
+
+test "obstacle_near ramps with clearance and is zero far away" {
+    let t0 = (6.2831853 - 1.3) / 0.62
+    let cx = obstacle_river_x(-80.0)
+    // 2.25 m of clearance east of the boulder surface: near ~= 0.5.
+    let g = Game { x: cx + 0.78 + 0.45 + 2.25, y: -80.0, time_s: t0 }
+    step_obstacles(mut g, 0.016)
+    assert g.obstacle_hit_t == 0.0
+    assert g.obstacle_near > 0.45 && g.obstacle_near < 0.55
+    let far = Game { x: 0.0, y: 0.0, time_s: t0 }
+    step_obstacles(mut far, 0.016)
+    assert far.obstacle_near == 0.0
+    assert far.obstacle_hit_t == 0.0
+}
+
+
+// race expansion tests 03-hazards.md
+test "sun-ray heat covers patches but never the river centreline" {
+    for k in 0i64..8 {
+        let (cx, cy, r) = hz_heat_site(k)
+        assert hz_heat_raw(cx, cy) > 0.99
+        assert std.f64.abs(cx - hazard_river_x(cy)) - r >= 3.0
+    }
+    let y: f64 = -60.0
+    while y >= -345.0 {
+        assert hz_heat_raw(hazard_river_x(y), y) == 0.0
+        y -= 0.5
+    }
+    // Standing in patch 0 ramps heat_t and danger up; moisture is
+    // step_moisture's job, so step_hazards alone leaves it untouched.
+    let (cx, cy, r) = hz_heat_site(0)
+    assert r == 6.0
+    let g = Game { x: cx, y: cy, moisture: 100.0, ground_kind: 1 }
+    for i in 0..240 {
+        step_hazards(mut g, 0.016)
+    }
+    assert g.hz_heat > 0.95 && g.hz_heat <= 1.0
+    assert g.hz_danger > 0.7 && g.hz_danger <= 1.0
+    assert g.moisture == 100.0
+    // River water cancels heat even at a patch latitude.
+    let w = Game { x: hazard_river_x(-72.0), y: -72.0, moisture: 100.0, ground_kind: 6, hz_heat: 0.8 }
+    step_hazards(mut w, 0.5)
+    assert w.hz_heat < 0.8
+}
+
+test "thorn sting damages, knocks back, cools down, and floors at 5" {
+    let found: i64 = 0
+    let fcx = 0.0
+    let fcy = 0.0
+    for ty in -25i64..-15i64 {
+        for tx in -10i64..11i64 {
+            let (present, cx, cy) = hz_thorn_cell(tx, ty)
+            if present == 1 {
+                assert cy <= -143.0 && cy >= -218.0
+                assert std.f64.abs(cx - hazard_river_x(cy)) >= 7.5
+                if found == 0 {
+                    found = 1
+                    fcx = cx
+                    fcy = cy
+                }
+            }
+        }
+    }
+    assert found == 1
+    let g = Game { x: fcx, y: fcy, moisture: 50.0, ground_kind: 2 }
+    step_hazards(mut g, 0.016)
+    assert g.moisture == 47.0
+    assert g.hurt_t == 0.5
+    assert g.vel_y > 1.8 && g.vel_y < 2.0
+    assert std.f64.abs(g.y - (fcy + 1.15)) < 0.001
+    // Back inside during the i-frame: pushed out, no extra damage.
+    g.x = fcx
+    g.y = fcy
+    step_hazards(mut g, 0.016)
+    assert g.moisture == 47.0
+    // Damage floor: a sting can never take the last 5 moisture.
+    let low = Game { x: fcx, y: fcy, moisture: 6.0, ground_kind: 2 }
+    step_hazards(mut low, 0.016)
+    assert low.moisture == 5.0
+}
+
+test "hot sand spawns on the beach and keeps the river clear" {
+    let beach: i64 = 0
+    for ty in -32i64..-5i64 {
+        for tx in -8i64..9i64 {
+            let (present, cx, cy, r) = hazard_hot_sand_cell(tx, ty)
+            if present == 1 && cy < -300.0 {
+                beach += 1
+                assert cy > -341.8 && cy < -303.2
+                assert std.f64.abs(cx - hazard_river_x(cy)) >= 10.6
+            }
+        }
+    }
+    assert beach > 5
+    assert !hazard_hot_sand_at(hazard_river_x(-320.0), -320.0)
+}
+
+test "whirlpool pulls inward and sideways, jump escapes" {
+    let (wx, wy, spin) = hz_whirl_site(0)
+    assert spin == 1.0
+    // 1.7 m east of the centre: s=0.5, inward -x, tangent +y (spin +1),
+    // northward flush only partly cancels the tangent.
+    let g = Game { x: wx + 1.7, y: wy, moisture: 50.0, ground_kind: 6 }
+    step_hazards(mut g, 0.1)
+    assert g.vel_x < -0.1 && g.vel_x > -0.2
+    assert g.vel_y > 0.05 && g.vel_y < 0.13
+    assert g.hz_whirl > 0.08 && g.hz_whirl < 0.16
+    assert g.moisture == 50.0
+    // Airborne: no pull at all.
+    let j = Game { x: wx + 1.7, y: wy, moisture: 50.0, ground_kind: 6, jump_z: 1.0 }
+    step_hazards(mut j, 0.1)
+    assert j.vel_x == 0.0 && j.vel_y == 0.0
+}
+
+test "falling rock telegraphs, hits once per cycle, and floors" {
+    let (rx, ry) = hz_rock_site(0)
+    assert std.f64.abs(rx - hazard_river_x(ry)) > 2.59
+    assert std.f64.abs(rx - hazard_river_x(ry)) < 2.61
+    // t=6.0 -> lt=7.3, inside the warning window: warn_x published,
+    // danger rising, no damage yet.
+    let g = Game { x: rx, y: ry, moisture: 100.0, ground_kind: 3, time_s: 6.0 }
+    step_hazards(mut g, 0.016)
+    assert std.f64.abs(g.hz_rock_warn_x - rx) < 0.001
+    assert g.hz_danger > 0.03
+    assert g.moisture == 100.0
+    // t=7.75 -> lt=0.05, impact window: -5, knockback south, stamp set.
+    g.time_s = 7.75
+    g.moisture = 50.0
+    step_hazards(mut g, 0.016)
+    assert g.moisture == 45.0
+    assert g.vel_y > 2.9 && g.vel_y < 3.1
+    assert g.hz_rock_warn_x == 999.0
+    // Same cycle, i-frame manually cleared: the stamp blocks a re-hit.
+    g.hurt_t = 0.0
+    g.x = rx
+    g.y = ry
+    step_hazards(mut g, 0.016)
+    assert g.moisture == 45.0
+    // Damage floor and jump dodge.
+    let low = Game { x: rx, y: ry, moisture: 7.0, ground_kind: 3, time_s: 7.75 }
+    step_hazards(mut low, 0.016)
+    assert low.moisture == 5.0
+    let j = Game { x: rx, y: ry, moisture: 50.0, ground_kind: 3, time_s: 7.75, jump_z: 1.0 }
+    step_hazards(mut j, 0.016)
+    assert j.moisture == 50.0
+    // No warning at t=0 from site 0 (lt=1.3, resting).
+    let idle = Game { x: rx, y: ry, moisture: 100.0, ground_kind: 3, time_s: 0.0 }
+    step_hazards(mut idle, 0.016)
+    assert idle.hz_rock_warn_x == 999.0
+}
+
+test "heat and hot sand speed up evaporation in step_moisture" {
+    // Desert base 1.5/s + full heat 1.5/s = 3.0/s, shade 0 at x=80.
+    let hot = Game { x: 80.0, y: -100.0, moisture: 100.0, hz_heat: 1.0 }
+    step_moisture(mut hot, 10.0)
+    assert hot.moisture > 69.9 && hot.moisture < 70.1
+    // Hot sand alone: 1.5 + 0.9 = 2.4/s.
+    let sand = Game { x: 80.0, y: -100.0, moisture: 100.0, ground_kind: 8 }
+    step_moisture(mut sand, 10.0)
+    assert sand.moisture > 75.9 && sand.moisture < 76.1
+}
+
+test "hazard scene values stay in range across the world" {
+    let y: f64 = 20.0
+    while y >= -350.0 {
+        let g = Game {
+            x: hazard_river_x(y) + 4.0, y: y, moisture: 80.0,
+            ground_kind: 1, time_s: 13.7,
+        }
+        step_hazards(mut g, 0.016)
+        assert g.hz_heat >= 0.0 && g.hz_heat <= 1.0
+        assert g.hz_whirl >= 0.0 && g.hz_whirl <= 1.0
+        assert g.hz_danger >= 0.0 && g.hz_danger <= 1.0
+        y -= 7.0
+    }
+}
+
+
+// race expansion tests 04-weather.md
+test "weather wind is always counterable" {
+    let desert_max: f64 = 0.0
+    for i in 0..2400 {
+        let t = i.to_f64() * 0.25
+        for zone in 0i64..6 {
+            let (wx, wy) = wx_wind_target(t, zone, 1.15)
+            let mag = std.f64.sqrt(wx * wx + wy * wy)
+            // Airborne worst case stays far under droplet speed 4.6.
+            assert mag < 1.7
+            if zone == 1 && mag > desert_max {
+                desert_max = mag
+            }
+            if zone == 5 {
+                assert mag == 0.0
+            }
+        }
+    }
+    // Desert gusts are real, not vestigial.
+    assert desert_max > 1.2
+    assert 4.6 - desert_max > 2.9
+}
+
+test "weather spawn is calm" {
+    let g = Game { state: 1 }
+    step(mut g, 16)
+    assert g.wind_x == 0.0 && g.wind_y == 0.0
+    assert g.x == 0.0 && g.y == 0.0
+}
+
+test "weather rain only in plain and forest" {
+    assert wx_rain_target(36.0, 0) > 0.99
+    assert wx_rain_target(20.5, 2) > 0.99
+    for i in 0..840 {
+        let t = i.to_f64() * 0.1
+        assert wx_rain_target(t, 1) == 0.0
+        assert wx_rain_target(t, 3) == 0.0
+        assert wx_rain_target(t, 4) == 0.0
+        assert wx_rain_target(t, 5) == 0.0
+    }
+}
+
+test "weather rain restores moisture and swells droplet" {
+    let g = Game { state: 1, y: -180.0, moisture: 50.0, rain_t: 1.0 }
+    step_weather_rain(mut g, 1.0)
+    assert g.moisture > 52.5 && g.moisture < 52.7
+    assert g.grow_t >= 0.29
+    let dry = Game { state: 1, y: -180.0, moisture: 50.0, rain_t: 0.0 }
+    step_weather_rain(mut dry, 1.0)
+    assert dry.moisture == 50.0
+}
+
+test "weather dust devils stay in desert and push is capped" {
+    for i in 0..720 {
+        let t = i.to_f64() * 0.1
+        for k in 0i64..2 {
+            let (cx, cy, strength) = wx_devil(t, k)
+            assert cy >= -128.0 && cy <= -72.0
+            assert cx > -40.0 && cx < 40.0
+            assert strength >= 0.0 && strength <= 1.0
+        }
+    }
+    assert wx_devil(2.0, 0).2 == 0.0
+    assert wx_devil(15.0, 0).2 > 0.99
+    // Tangential shove beside a full-strength devil (centre ~(-12.7,-79.4)
+    // at t=15): standing 1.5 m east gets pushed north, under the cap.
+    let (px, py, strongest) = wx_dust_push(-11.2, -79.4, 15.0)
+    assert strongest > 0.99
+    assert py > 1.0
+    assert std.f64.sqrt(px * px + py * py) <= 2.0
+    // Cap holds on a grid sweep across the desert at several times.
+    for i in 0..24 {
+        let t = i.to_f64() * 1.7
+        for j in 0..13 {
+            let (gx, gy, _) = wx_dust_push(-25.0 + j.to_f64() * 2.5, -125.0 + j.to_f64() * 4.0, t)
+            assert std.f64.sqrt(gx * gx + gy * gy) <= 2.001
+        }
+    }
+}
+
+test "weather step_weather smooths wind and reports dust" {
+    let g = Game { state: 1, y: -100.0, time_s: 100.0, joy_id: 0 }
+    for _ in 0..240 {
+        step_weather(mut g, 0.0166667)
+    }
+    // Grounded desert wind converges under the 1.22 grounded bound.
+    assert std.f64.sqrt(g.wind_x * g.wind_x + g.wind_y * g.wind_y) <= 1.23
+    assert g.dust_t > 0.7
+    assert g.rain_t == 0.0
+}
+
+
+// race expansion tests 05-challenge.md
+test "challenge placement tables match the shared formulas" {
+    assert chal_bridge_y(0) == -90.0
+    assert chal_bridge_y(4) == -322.0
+    assert chal_bridge_y(99) == -322.0
+    assert chal_bridge_off(0) > 0.89 && chal_bridge_off(0) < 0.91
+    assert chal_bridge_off(1) < -0.99 && chal_bridge_off(1) > -1.01
+    let (px0, py0) = chal_pad_pos(0)
+    assert py0 == -38.0
+    assert px0 > river_x(py0) + 4.3 && px0 < river_x(py0) + 4.5
+    let (px7, py7) = chal_pad_pos(7)
+    assert py7 == -304.0
+    assert px7 < river_x(py7)
+    let (mx0, my0, mrx0, mry0) = chal_mud_pos(0)
+    assert my0 == -148.0 && mry0 == 2.6
+    assert mx0 < river_x(my0) - 5.4 && mrx0 > 3.3 && mrx0 < 3.5
+    // Mud never covers the river centre line: clean corridor stays open.
+    for k in 0i64..6 {
+        let (cx, cy, rx, ry) = chal_mud_pos(k)
+        assert chal_ellipse_d2(river_x(cy), cy, cx, cy, rx, ry) > 1.0
+    }
+    let (sx0, sy0) = chal_slick_pos(0)
+    assert sy0 == -66.0
+    assert sx0 > river_x(sy0) + 3.8 && sx0 < river_x(sy0) + 4.0
+    let (cx0, cy0, dx0, dy0) = chal_chute_pos(0)
+    assert cy0 == -236.0
+    assert cx0 > river_x(cy0) + 8.9
+    // Downhill is a unit vector heading north, back toward the river.
+    let dl = std.f64.sqrt(dx0 * dx0 + dy0 * dy0)
+    assert dl > 0.99 && dl < 1.01
+    assert dy0 < -0.9 && dx0 < 0.0
+}
+
+test "mud slows hard at the core and recovers after leaving" {
+    let (cx, cy, _rx, _ry) = chal_mud_pos(0)
+    let g = Game { state: 1, x: cx, y: cy, moisture: 80.0 }
+    step_challenge(mut g, 0.016)
+    assert g.surface_factor > 0.44 && g.surface_factor < 0.46
+    assert g.chal_lambda > 1.8
+    assert g.mud_t == 0.8
+    // Step out of the patch: recovering drag while mud_t decays.
+    g.x = river_x(cy)
+    step_challenge(mut g, 0.016)
+    assert g.surface_factor > 0.77 && g.surface_factor < 0.79
+    assert g.mud_t < 0.8 && g.mud_t > 0.7
+}
+
+test "slick rocks glide: slight speed, very low friction" {
+    let (cx, cy) = chal_slick_pos(0)
+    let g = Game { state: 1, x: cx, y: cy }
+    step_challenge(mut g, 0.016)
+    assert g.surface_factor > 1.07 && g.surface_factor < 1.09
+    assert g.chal_lambda > 0.31 && g.chal_lambda < 0.33
+    assert g.slide_x == 0.0 && g.slide_y == 0.0
+}
+
+test "slope chute accelerates downhill and slows uphill" {
+    let (cx, cy, dx, dy) = chal_chute_pos(0)
+    let down = Game { state: 1, x: cx, y: cy, heading_x: 0.0, heading_y: -1.0 }
+    step_challenge(mut down, 0.016)
+    assert down.surface_factor > 1.25
+    assert down.slide_x < -1.0
+    assert down.slide_y < -2.3
+    let up = Game { state: 1, x: cx, y: cy, heading_x: 0.0, heading_y: 1.0 }
+    step_challenge(mut up, 0.016)
+    assert up.surface_factor < 0.75
+    // The push itself always points downhill, whichever way we face.
+    assert up.slide_y < -2.3
+}
+
+test "log bridge is fast on the log, splash slowdown off it, once" {
+    let by = chal_bridge_y(0)
+    let on = Game { state: 1, x: river_x(by) + chal_bridge_off(0), y: by }
+    step_challenge(mut on, 0.016)
+    assert on.surface_factor > 1.11 && on.surface_factor < 1.13
+    assert on.chal_splash_slow_t == 0.0
+    // River centre is just off the log edge: splash, slow, no damage.
+    let off = Game {
+        state: 1, x: river_x(by), y: by,
+        vel_x: 0.0, vel_y: -4.0, moisture: 50.0,
+    }
+    step_challenge(mut off, 0.016)
+    assert off.vel_y > -1.81 && off.vel_y < -1.79
+    assert off.surface_factor > 0.54 && off.surface_factor < 0.56
+    assert off.splash_t >= 0.7
+    assert off.moisture == 54.0
+    assert off.respawns == 0
+    // Wading on inside the segment does not re-trigger the splash.
+    step_challenge(mut off, 0.016)
+    assert off.vel_y > -1.81 && off.vel_y < -1.79
+    // The bank beside the segment is a clean walk-around.
+    let bank = Game { state: 1, x: river_x(by) - 5.0, y: by }
+    step_challenge(mut bank, 0.016)
+    assert bank.surface_factor == 1.0
+    assert bank.chal_splash_slow_t == 0.0
+}
+
+test "jump pad launches forward and up, with cooldown" {
+    let (cx, cy) = chal_pad_pos(0)
+    let g = Game { state: 1, x: cx, y: cy, vel_x: 0.0, vel_y: -2.0 }
+    step_challenge(mut g, 0.016)
+    assert g.vel_y < -6.1 && g.vel_y > -6.3
+    assert g.jump_v == 7.2
+    assert g.pad_t == 0.9
+    assert g.surface_factor > 1.34
+    assert g.chal_lambda < 0.25
+    // Cooldown: standing on the pad again does not re-launch.
+    g.vel_y = -1.0
+    g.jump_v = 0.0
+    step_challenge(mut g, 0.016)
+    assert g.vel_y == -1.0
+    // A still droplet launches along its heading (north by default).
+    let (cx1, cy1) = chal_pad_pos(1)
+    let still = Game { state: 1, x: cx1, y: cy1 }
+    step_challenge(mut still, 0.016)
+    assert still.vel_y < -6.1
+    assert still.jump_v == 7.2
+}
+
+test "pad boost overrides mud, challenge is inert outside play" {
+    let (cx, cy, _rx, _ry) = chal_mud_pos(2)
+    let g = Game { state: 1, x: cx, y: cy, pad_t: 0.9 }
+    step_challenge(mut g, 0.016)
+    assert g.surface_factor > 1.3
+    assert g.chal_lambda < 0.25
+    let intro = Game { state: 0, x: cx, y: cy, surface_factor: 0.45 }
+    step_challenge(mut intro, 0.016)
+    assert intro.surface_factor == 1.0
+    assert intro.slide_x == 0.0 && intro.slide_y == 0.0
+}
+
+test "challenge scene indices 58-61" {
+    let g = Game {
+        state: 1, surface_factor: 0.45, mud_t: 0.8,
+        pad_t: 0.9, slide_x: -1.07,
+    }
+    let buf: Vec<f32> = Vec.filled(128, 0.0f32)
+    let out = buf.items.slice_mut(0, buf.len())
+    scene_write(g, mut out)
+    assert buf[58].to_f64() > 0.44 && buf[58].to_f64() < 0.46
+    assert buf[59].to_f64() > 0.79 && buf[59].to_f64() < 0.81
+    assert buf[60].to_f64() > 0.89 && buf[60].to_f64() < 0.91
+    assert buf[61].to_f64() < -1.06 && buf[61].to_f64() > -1.08
+}
+
+
+// race expansion tests 06-combos.md
+test "combo window tightens and multiplier caps at 8" {
+    assert combo_window(1) == 6.5
+    assert combo_window(5) == 5.5
+    assert combo_window(13) == 3.5
+    assert combo_window(42) == 3.5
+    assert combo_multiplier(0) == 0
+    assert combo_multiplier(1) == 1
+    assert combo_multiplier(8) == 8
+    assert combo_multiplier(21) == 8
+    assert combo_milestone_moisture(3) == 6.0
+    assert combo_milestone_moisture(4) == 0.0
+    assert combo_milestone_moisture(20) == 26.0
+}
+
+test "dew collect advances combo, scores 10x multiplier, pays milestone" {
+    let (dx, dy) = dew_pos(3)
+    let g = Game { x: dx, y: dy, moisture: 50.0, combo: 2, combo_t: 5.0, score: 20 }
+    step_dew(mut g, 0.0)
+    assert g.dew_count == 1
+    assert g.combo == 3
+    assert g.combo_best == 3
+    assert g.combo_t == 6.0
+    assert g.score == 50
+    assert g.zone_score_0 == 30
+    // +18 dew, +6 combo-3 milestone.
+    assert g.moisture == 74.0
+    assert g.fb_popup_id == 1
+    assert g.fb_popup_t == 1.6
+}
+
+test "combo milestone popup does not stomp an active popup" {
+    let (dx, dy) = dew_pos(3)
+    let g = Game { x: dx, y: dy, moisture: 50.0, combo: 2, combo_t: 5.0, fb_popup_id: 5, fb_popup_t: 1.0 }
+    step_dew(mut g, 0.0)
+    assert g.combo == 3
+    assert g.fb_popup_id == 5
+    assert g.fb_popup_t == 1.0
+}
+
+test "combo expiry halves with grace, then decays to zero" {
+    let g = Game { moisture: 40.0, combo: 8, combo_t: 0.01 }
+    step_dew(mut g, 0.02)
+    assert g.combo == 4
+    assert g.combo_grace
+    assert g.combo_t == 2.0
+    step_dew(mut g, 2.0)
+    assert g.combo == 2
+    assert g.combo_t == 2.0
+    step_dew(mut g, 2.0)
+    assert g.combo == 1
+    step_dew(mut g, 2.0)
+    assert g.combo == 0
+    assert g.combo_t == 0.0
+    assert !g.combo_grace
+}
+
+test "collecting in grace rescues the halved chain" {
+    let (dx, dy) = dew_pos(4)
+    let g = Game { x: dx, y: dy, moisture: 50.0, combo: 4, combo_t: 0.5, combo_grace: true }
+    step_dew(mut g, 0.0)
+    assert g.combo == 5
+    assert !g.combo_grace
+    assert g.combo_t == 5.5
+    assert g.score == 50
+    // +18 dew, +10 combo-5 milestone.
+    assert g.moisture == 78.0
+}
+
+test "respawn halves the combo once" {
+    let g = Game { moisture: 40.0, combo: 6, combo_t: 4.0, respawns: 1 }
+    step_dew(mut g, 0.0)
+    assert g.combo == 3
+    assert g.combo_grace
+    assert g.combo_seen_respawns == 1
+    step_dew(mut g, 0.0)
+    assert g.combo == 3
+}
+
+test "score multiplier caps at 8 on a long chain" {
+    let (dx, dy) = dew_pos(0)
+    let g = Game { x: dx, y: dy, moisture: 10.0, combo: 20, combo_t: 3.0 }
+    step_dew(mut g, 0.0)
+    assert g.combo == 21
+    assert g.score == 80
+    assert g.moisture == 28.0
+}
+
+test "golden dew placement: one per zone plus hills, off the river" {
+    for k in 0i64..6 {
+        let (gx, gy) = golden_pos(k)
+        let want_zone = if k == 0 {
+            0
+        } else if k == 1 {
+            1
+        } else if k == 2 {
+            2
+        } else if k == 5 {
+            4
+        } else {
+            3
+        }
+        assert zone_at(gy) == want_zone
+        let off = std.f64.abs(gx - river_x(gy))
+        assert off >= 10.5 && off <= 13.0
+        // Never on top of a normal dew drop.
+        for j in 0i64..36 {
+            let (dx, dy) = dew_pos(j)
+            let ox = gx - dx
+            let oy = gy - dy
+            assert ox * ox + oy * oy > 36.0
+        }
+    }
+    let (xc, yc) = golden_pos(99)
+    let (x5, y5) = golden_pos(5)
+    assert xc == x5 && yc == y5
+}
+
+test "golden dew collects once: 50x multiplier, +30 moisture, popup 2" {
+    let (gx, gy) = golden_pos(0)
+    assert gy == -44.0
+    let g = Game { x: gx, y: gy, moisture: 50.0, fb_popup_id: 1, fb_popup_t: 1.0 }
+    step_dew(mut g, 0.0)
+    assert g.golden_count == 1
+    assert (g.golden_mask & 1u64) != 0u64
+    assert g.combo == 1
+    assert g.score == 50
+    assert g.zone_score_0 == 50
+    assert g.moisture == 80.0
+    assert g.fb_popup_id == 2
+    assert g.fb_popup_t == 1.6
+    // Collected golden dew cannot be collected again.
+    step_dew(mut g, 0.0)
+    assert g.golden_count == 1
+    assert g.score == 50
+    assert g.moisture == 80.0
+}
+
+test "golden pickup radius is 1.4m and moisture caps at 100" {
+    let (gx, gy) = golden_pos(2)
+    let near = Game { x: gx + 1.3, y: gy, moisture: 90.0 }
+    step_dew(mut near, 0.0)
+    assert near.golden_count == 1
+    assert near.moisture == 100.0
+    let far = Game { x: gx + 1.5, y: gy, moisture: 90.0 }
+    step_dew(mut far, 0.0)
+    assert far.golden_count == 0
+    assert far.golden_mask == 0u64
+    assert far.score == 0
+}
+
+test "zone dew, golden and stars derive from the masks" {
+    let empty = Game {}
+    assert combo_zone_dew(empty, 0) == 0
+    assert combo_zone_stars(empty, 0) == 0
+    assert combo_total_stars(empty) == 0
+    // All 36 dew, no golden: 2 stars in every zone.
+    let g = Game {}
+    g.dew_mask = (1u64 << 36u64) - 1u64
+    assert combo_zone_dew(g, 0) == 6
+    assert combo_zone_dew(g, 1) == 8
+    assert combo_zone_dew(g, 2) == 8
+    assert combo_zone_dew(g, 3) == 9
+    assert combo_zone_dew(g, 4) == 5
+    for z in 0i64..5 {
+        assert combo_zone_stars(g, z) == 2
+    }
+    // All golden too: 3 stars everywhere.
+    g.golden_mask = 63u64
+    assert combo_zone_golden(g, 3) == 2
+    for z in 0i64..5 {
+        assert combo_zone_stars(g, z) == 3
+    }
+    // Plain dew only (k0..5) is 2 stars; its golden makes 3.
+    let p = Game {}
+    p.dew_mask = 63u64
+    assert combo_zone_stars(p, 0) == 2
+    p.golden_mask = 1u64
+    assert combo_zone_stars(p, 0) == 3
+    assert combo_zone_stars(p, 1) == 0
+}
+
+test "finish stars follow total score thresholds" {
+    assert combo_total_stars(Game { score: 499 }) == 0
+    assert combo_total_stars(Game { score: 500 }) == 1
+    assert combo_total_stars(Game { score: 1800 }) == 2
+    assert combo_total_stars(Game { score: 3500 }) == 3
+}
+
+test "reset clears combo, score and golden state" {
+    let g = Game { combo: 9, combo_t: 3.0, score: 900, golden_count: 3, golden_mask: 7u64, zone_score_2: 100, respawns: 2, combo_seen_respawns: 2 }
+    reset_game(mut g)
+    assert g.combo == 0
+    assert g.combo_t == 0.0
+    assert g.score == 0
+    assert g.golden_count == 0
+    assert g.golden_mask == 0u64
+    assert g.zone_score_2 == 0
+    assert g.combo_seen_respawns == 0
+    assert g.state == 1
+}
+
+
+// race expansion tests 07-powerups.md
+test "powerup placement: 5 per zone, all types, bank-side offsets" {
+    for zone in 0i64..5 {
+        let seen: u64 = 0u64
+        for slot in 0i64..5 {
+            let (kind, px_w, py_w) = power_pos(zone * 5 + slot)
+            assert kind >= 0 && kind <= 4
+            seen = seen | (1u64 << kind.to_u64())
+            assert zone_at(py_w) == zone
+            let off = std.f64.abs(px_w - river_x(py_w))
+            assert off > 6.4 && off < 9.6
+        }
+        assert seen == 31u64
+    }
+    // Rotation anchors: plain teaches in order, desert shield comes early.
+    let (k0, _, y0) = power_pos(0)
+    assert k0 == 0 && y0 > -13.0 && y0 < -12.0
+    let (k6, _, _) = power_pos(6)
+    assert k6 == 0
+    let (k24, _, _) = power_pos(99)
+    let (k_last, _, _) = power_pos(24)
+    assert k24 == k_last
+}
+
+test "powerup pickups set timers, flask refills and counts charges" {
+    // Plain zone idx 0..4 are shield, speed, magnet, flask, slow-motion.
+    let (kind0, x0, y0) = power_pos(0)
+    assert kind0 == 0
+    let g = Game { x: x0, y: y0, state: 1, moisture: 50.0 }
+    step_powerups(mut g, 0.016)
+    assert g.shield_t == 12.0
+    assert g.power_last_type == 0
+    let (_, x1, y1) = power_pos(1)
+    g.x = x1
+    g.y = y1
+    step_powerups(mut g, 0.016)
+    assert g.speed_t == 6.0
+    assert power_speed_factor(g) == 1.4
+    let (_, x2, y2) = power_pos(2)
+    g.x = x2
+    g.y = y2
+    step_powerups(mut g, 0.016)
+    assert g.magnet_t == 10.0
+    let (_, x3, y3) = power_pos(3)
+    g.x = x3
+    g.y = y3
+    g.moisture = 50.0
+    step_powerups(mut g, 0.016)
+    assert g.moisture == 85.0
+    assert g.flask_charges == 1
+    let (_, x4, y4) = power_pos(4)
+    g.x = x4
+    g.y = y4
+    step_powerups(mut g, 0.016)
+    assert g.slowmo_t == 5.0
+    assert g.world_time_scale == 0.35
+}
+
+test "powerup flask caps at 100 and pickups never respawn" {
+    let (_, x3, y3) = power_pos(3)
+    let g = Game { x: x3, y: y3, state: 1, moisture: 80.0 }
+    step_powerups(mut g, 0.016)
+    assert g.moisture == 100.0
+    assert g.flask_charges == 1
+    // Standing on the spot again grants nothing (no respawn).
+    g.moisture = 40.0
+    step_powerups(mut g, 0.016)
+    assert g.moisture == 40.0
+    assert g.flask_charges == 1
+}
+
+test "powerup radius is 1.8m and refresh does not stack" {
+    let (_, x0, y0) = power_pos(0)
+    let near = Game { x: x0 + 1.7, y: y0, state: 1 }
+    step_powerups(mut near, 0.016)
+    assert near.shield_t == 12.0
+    let far = Game { x: x0 + 1.9, y: y0, state: 1 }
+    step_powerups(mut far, 0.016)
+    assert far.shield_t == 0.0
+    assert far.power_mask == 0u64
+    // Re-pickup while active refreshes to full, never adds.
+    let (_, x7, y7) = power_pos(7)
+    let g = Game { x: x7, y: y7, state: 1, speed_t: 5.9 }
+    step_powerups(mut g, 0.016)
+    assert g.speed_t == 6.0
+}
+
+test "powerup timers decay in real time and slowmo scale expires" {
+    let g = Game { x: 0.0, y: 0.0, state: 1, slowmo_t: 5.0, shield_t: 2.0 }
+    step_powerups(mut g, 1.0)
+    assert g.slowmo_t == 4.0
+    assert g.shield_t == 1.0
+    assert g.world_time_scale == 0.35
+    step_powerups(mut g, 10.0)
+    assert g.slowmo_t == 0.0
+    assert g.shield_t == 0.0
+    assert g.world_time_scale == 1.0
+    assert power_speed_factor(g) == 1.0
+    // Not playing: no decay, no pickup.
+    let (_, x0, y0) = power_pos(0)
+    let intro = Game { x: x0, y: y0, state: 0, shield_t: 3.0 }
+    step_powerups(mut intro, 1.0)
+    assert intro.shield_t == 3.0
+    assert intro.power_mask == 0u64
+}
+
+test "shade shield blocks evaporation in the desert" {
+    let shielded = Game { x: 80.0, y: -100.0, moisture: 100.0, shield_t: 12.0 }
+    step_moisture(mut shielded, 10.0)
+    assert shielded.moisture == 100.0
+    let bare = Game { x: 80.0, y: -100.0, moisture: 100.0 }
+    step_moisture(mut bare, 10.0)
+    assert bare.moisture > 84.9 && bare.moisture < 85.1
+}
+
+test "dew magnet widens dew collection radius to 6.5m" {
+    let (dx, dy) = dew_pos(10)
+    let magnet = Game { x: dx + 5.0, y: dy, state: 1, magnet_t: 10.0, moisture: 50.0 }
+    step_dew(mut magnet, 0.0)
+    assert magnet.dew_count == 1
+    let plain = Game { x: dx + 5.0, y: dy, state: 1, moisture: 50.0 }
+    step_dew(mut plain, 0.0)
+    assert plain.dew_count == 0
+}
+
+
+// race expansion tests 08-critters.md
+test "critter beetles patrol deterministically inside the forest" {
+    let k: i64 = 0
+    while k < 6 {
+        let (x0, y0) = critter_beetle_pos(k, 37.5)
+        let (x1, y1) = critter_beetle_pos(k, 37.5)
+        assert x0 == x1 && y0 == y1
+        assert y0 > -220.0 && y0 < -140.0
+        // Patrol speed stays well under droplet speed (4.6 m/s).
+        let t: f64 = 0.0
+        while t < 60.0 {
+            let (ax, ay) = critter_beetle_pos(k, t)
+            let (bx, by) = critter_beetle_pos(k, t + 0.05)
+            let dx = bx - ax
+            let dy = by - ay
+            assert std.f64.sqrt(dx * dx + dy * dy) / 0.05 < 3.1
+            t += 0.37
+        }
+        k += 1
+    }
+}
+
+test "critter bird swoop dips low over the river, return leg stays high" {
+    // Bird 0: period 15, phase 0. Mid-swoop at u=0.21 -> t=3.15.
+    let (x, y, alt, swoop) = critter_bird_pos(0, 3.15)
+    assert swoop > 0.49 && swoop < 0.51
+    assert alt > 0.8 && alt < 0.9
+    assert std.f64.abs(x - critter_river_x(-238.0)) < 0.01
+    assert y > -236.0 && y < -234.0
+    // Swoop start and return leg are safely high.
+    let (sx, sy, salt, sswoop) = critter_bird_pos(0, 0.0)
+    assert salt > 7.0 && sswoop == 0.0
+    let (rx, ry, ralt, rswoop) = critter_bird_pos(0, 10.5)
+    assert ralt > 7.0 && rswoop < 0.0
+    let _sx = sx
+    let _sy = sy
+    let _rx = rx
+    let _ry = ry
+}
+
+test "critter sun spawns in desert, chases, aura drain has a floor" {
+    let g = Game { state: 1, x: 20.0, y: -100.0, moisture: 50.0 }
+    step_critters(mut g, 0.0167)
+    assert g.sun_active >= 0.5
+    let dx0 = g.x - g.sun_x
+    let dy0 = g.y - g.sun_y
+    let d0 = std.f64.sqrt(dx0 * dx0 + dy0 * dy0)
+    assert d0 > 13.0 && d0 < 15.0
+    // Two seconds of chase closes distance but keeps the standoff.
+    let i: i64 = 0
+    while i < 120 {
+        g.time_s += 0.0167
+        step_critters(mut g, 0.0167)
+        i += 1
+    }
+    let dx1 = g.x - g.sun_x
+    let dy1 = g.y - g.sun_y
+    let d1 = std.f64.sqrt(dx1 * dx1 + dy1 * dy1)
+    assert d1 < d0 && d1 > 2.0
+    // Aura drain: real, but never below the 12 floor, and the 6 s soak
+    // cap forces a rest even if the droplet just stands there.
+    g.moisture = 13.0
+    i = 0
+    while i < 900 {
+        g.time_s += 0.0167
+        step_critters(mut g, 0.0167)
+        assert g.moisture >= 12.0
+        i += 1
+    }
+    assert g.moisture < 13.0
+}
+
+test "critter sun retreats in shade and rain, absent on the plain" {
+    let g = Game { state: 1, x: 0.0, y: -20.0 }
+    step_critters(mut g, 0.0167)
+    assert g.sun_active < 0.5 && g.sun_x < -900.0
+    // Shade: active sun flees and despawns.
+    let s = Game { state: 1, x: 20.0, y: -100.0, shade: 0.8,
+        sun_x: 17.0, sun_y: -100.0, sun_active: 1.0, moisture: 50.0 }
+    let i: i64 = 0
+    while i < 600 && s.sun_active >= 0.5 {
+        s.time_s += 0.0167
+        step_critters(mut s, 0.0167)
+        i += 1
+    }
+    assert s.sun_active < 0.5
+    assert s.moisture == 50.0
+    // Rain: same retreat, and no spawn while it rains.
+    let r = Game { state: 1, x: 20.0, y: -320.0, rain_t: 0.8 }
+    step_critters(mut r, 0.0167)
+    assert r.sun_active < 0.5
+}
+
+test "critter beetle bump knocks back and resets combo once" {
+    let (bx, by) = critter_beetle_pos(2, 10.0)
+    let g = Game { state: 1, x: bx, y: by, time_s: 10.0,
+        combo: 7, combo_t: 2.0, moisture: 80.0 }
+    step_critters(mut g, 0.0167)
+    assert g.combo == 0 && g.combo_t == 0.0
+    assert g.moisture == 80.0
+    let sp = std.f64.sqrt(g.vel_x * g.vel_x + g.vel_y * g.vel_y)
+    assert sp > 3.0 && sp < 3.6
+    assert g.critter_cd_t > 0.0 && g.critter_threat > 0.5
+    // Immunity window: an immediate second contact does nothing.
+    g.combo = 5
+    step_critters(mut g, 0.0167)
+    assert g.combo == 5
+    // Jumping clears the beetle.
+    let j = Game { state: 1, x: bx, y: by, time_s: 10.0,
+        combo: 5, jump_z: 0.8 }
+    step_critters(mut j, 0.0167)
+    assert j.combo == 5 && j.critter_cd_t == 0.0
+}
+
+test "critter bird hit slows and splashes, jump dodges" {
+    let (bx, by, balt, bswoop) = critter_bird_pos(0, 3.15)
+    assert balt < 1.6 && bswoop >= 0.0
+    let g = Game { state: 1, x: bx, y: by, time_s: 3.15,
+        vel_x: 4.0, vel_y: 0.0, moisture: 80.0 }
+    step_critters(mut g, 0.0167)
+    assert g.critter_slow_t > 0.0
+    assert g.splash_t >= 0.45
+    assert g.moisture == 80.0
+    let sp = std.f64.sqrt(g.vel_x * g.vel_x + g.vel_y * g.vel_y)
+    assert sp < 1.5
+    // Slow cap holds against a fresh velocity push.
+    g.vel_x = 4.6
+    g.vel_y = 0.0
+    step_critters(mut g, 0.0167)
+    let sp2 = std.f64.sqrt(g.vel_x * g.vel_x + g.vel_y * g.vel_y)
+    assert sp2 <= 2.21
+    // Jump dodge.
+    let j = Game { state: 1, x: bx, y: by, time_s: 3.15, jump_z: 0.9 }
+    step_critters(mut j, 0.0167)
+    assert j.critter_slow_t == 0.0 && j.splash_t == 0.0
+}
+
+
+// race expansion tests 09-life.md
+test "ambient life target by zone and shade" {
+    // Desert is the sparsest, plain/forest the lushest, at any time.
+    assert ambient_life_target(1, 0.0, 0.0) < ambient_life_target(3, 0.0, 0.0)
+    assert ambient_life_target(3, 0.0, 0.0) < ambient_life_target(0, 0.0, 0.0)
+    // Forest shade teems more than open forest.
+    assert ambient_life_target(2, 1.0, 0.0) > ambient_life_target(2, 0.0, 0.0)
+    // Always within 0..1 across zones, shade and the breathing cycle.
+    for zone in 0i64..6 {
+        for t in 0..40 {
+            let v = ambient_life_target(zone, 0.7, t.to_f64() * 3.7)
+            assert v >= 0.0 && v <= 1.0
+        }
+    }
+}
+
+test "step_life eases toward the zone target and stays in range" {
+    let desert = Game { state: 1, zone: 1, ambient_life: 0.95 }
+    for _ in 0..600 {
+        step_life(mut desert, 1.0 / 60.0)
+        assert desert.ambient_life >= 0.0 && desert.ambient_life <= 1.0
+    }
+    // After 10 s in the desert it has settled near the desert target.
+    assert desert.ambient_life < 0.5
+    let plain = Game { state: 1, zone: 0, ambient_life: 0.35 }
+    for _ in 0..600 {
+        step_life(mut plain, 1.0 / 60.0)
+        assert plain.ambient_life >= 0.0 && plain.ambient_life <= 1.0
+    }
+    assert plain.ambient_life > 0.8
+}
+
+
+// race expansion tests 10-feedback.md
+test "feedback vignette rises when dry and decays when wet or ended" {
+    let g = Game { state: 1, moisture: 5.0 }
+    step_feedback(mut g, 0.5)
+    assert g.fb_vignette > 0.4
+    g.moisture = 100.0
+    step_feedback(mut g, 2.0)
+    assert g.fb_vignette < 0.15
+    let ended = Game { state: 2, moisture: 0.0, fb_vignette: 0.8 }
+    step_feedback(mut ended, 2.0)
+    assert ended.fb_vignette < 0.25
+}
+
+test "feedback popup priority, duplicate guard and expiry" {
+    let g = Game { state: 1, moisture: 100.0 }
+    feedback_popup(mut g, 1)
+    assert g.fb_popup_id == 1 && g.fb_popup_t == 1.6
+    feedback_popup(mut g, 1)
+    assert g.fb_popup_t == 1.6
+    feedback_popup(mut g, 6)
+    assert g.fb_popup_id == 6 && g.fb_popup_t == 3.2
+    feedback_popup(mut g, 1)
+    assert g.fb_popup_id == 6
+    step_feedback(mut g, 3.3)
+    assert g.fb_popup_id == 0 && g.fb_popup_t == 0.0 && g.fb_popup_prio == 0
+    feedback_popup(mut g, 9)
+    assert g.fb_popup_id == 0
+}
+
+test "feedback shake impulses on hit edge only and decays" {
+    let g = Game { state: 1, moisture: 100.0, obstacle_hit_t: 0.6 }
+    step_feedback(mut g, 0.016)
+    assert g.fb_shake > 0.8 && g.fb_popup_id == 7
+    let first = g.fb_shake
+    g.obstacle_hit_t = 0.5
+    step_feedback(mut g, 0.016)
+    assert g.fb_shake < first
+    g.obstacle_hit_t = 0.0
+    step_feedback(mut g, 1.0)
+    assert g.fb_shake < 0.15
+}
+
+test "feedback combo golden powerup edges raise popups" {
+    let g = Game { state: 1, moisture: 100.0, combo: 2 }
+    step_feedback(mut g, 0.016)
+    assert g.fb_popup_id == 1
+    g.fb_popup_t = 0.0
+    g.fb_popup_id = 0
+    g.fb_popup_prio = 0
+    g.golden_count = 1
+    step_feedback(mut g, 0.016)
+    assert g.fb_popup_id == 2
+    g.fb_popup_t = 0.0
+    g.fb_popup_id = 0
+    g.fb_popup_prio = 0
+    g.shield_t = 5.0
+    step_feedback(mut g, 0.016)
+    assert g.fb_popup_id == 3
+    g.fb_popup_t = 0.0
+    g.fb_popup_id = 0
+    g.fb_popup_prio = 0
+    step_feedback(mut g, 0.016)
+    assert g.fb_popup_id == 0
+}
+
+test "feedback split sentinel, medal, danger cooldown, rain relief" {
+    let g = Game { state: 1, moisture: 100.0, race_split_idx: 1, race_phase: 1 }
+    step_feedback(mut g, 0.016)
+    assert g.fb_popup_id == 0
+    g.race_split_idx = 2
+    step_feedback(mut g, 0.016)
+    assert g.fb_popup_id == 4
+    g.race_medal = 3
+    g.state = 2
+    step_feedback(mut g, 0.016)
+    assert g.fb_popup_id == 6
+    let dry = Game { state: 1, moisture: 20.0, fb_prev_moisture: 30.0 }
+    step_feedback(mut dry, 0.016)
+    assert dry.fb_popup_id == 5 && dry.fb_danger_cool > 5.9
+    let wet = Game { state: 1, moisture: 50.0, rain_t: 0.5 }
+    step_feedback(mut wet, 0.016)
+    assert wet.fb_popup_id == 8
+    let full = Game { state: 1, moisture: 95.0, rain_t: 0.5 }
+    step_feedback(mut full, 0.016)
+    assert full.fb_popup_id == 0
+}
+
