@@ -1,0 +1,5 @@
+# Drop World: Journey to the Sea
+User-agent: *
+Allow: /
+
+Sitemap: https://drop-world.pages.dev/sitemap.xml

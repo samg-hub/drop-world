@@ -24,6 +24,9 @@ if [ -n "${WASM_OPT:-}" ]; then
 fi
 mkdir -p dist
 cp index.html drop_world.wasm dist/
+# PWA + SEO shell: manifest, service worker, icons, robots, sitemap
+cp manifest.webmanifest sw.js robots.txt sitemap.xml dist/
+rm -rf dist/icons && cp -r icons dist/icons
 rm -rf dist/gl && cp -r gl dist/gl
 # README screenshots are hosted on the live site (GitHub snapshot push is UTF-8 only)
 mkdir -p dist/images && cp ../docs/images/*.jpg dist/images/ 2>/dev/null || true

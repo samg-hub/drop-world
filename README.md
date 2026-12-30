@@ -247,3 +247,13 @@ WebAudio — and a droplet that refused to evaporate. 💧
 **[▶️ Race to the sea](https://drop-world.pages.dev)** · Par 5:00 · Gold ≤ 4:15 · How fast can you flow?
 
 </div>
+
+
+## Install & share (PWA)
+
+Drop World is an installable Progressive Web App: open https://drop-world.pages.dev, tap **Share → Install app** (or your browser's "Add to Home Screen"), and it plays offline from your home screen with its own icon and shortcuts (Play / Daily Challenge).
+
+- **Challenge a friend:** finish a run, open Share, and copy your challenge link (`?challenge=SECONDS`) — they see your target time and get a beat-it verdict at the sea.
+- **Daily challenge:** a date-seeded target time + dew goal every day, with a streak counter (menu ☰ → Daily).
+- **Progress:** 12 achievements, 8 unlockable droplet skins, local top-10 leaderboard, stats and a world map live in the ☰ menu; settings (quality, colour-vision, haptics, gamepad) are under ⚙.
+- **Growth docs:** [50 ideas](docs/IDEAS.md) and [100 implemented improvements](docs/IMPROVEMENTS.md).

@@ -4,15 +4,137 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Drop World: Journey to the Sea</title>
-<meta name="description" content="Drop World: Journey to the Sea — guide a little droplet across plain, desert and forest, along the river to the ocean. Written in Blood, running in your browser with WebAssembly and WebGL2.">
+<meta name="description" content="Drop World: Journey to the Sea - guide a little droplet across plain, desert and forest, along the river to the ocean. A free browser game written in Blood, running with WebAssembly and WebGL2. Installable and playable offline.">
+<meta name="keywords" content="Drop World, Journey to the Sea, droplet game, browser game, free game, PWA game, WebAssembly game, WebGL2, Blood language, offline game, daily challenge">
+<meta name="author" content="Drop World">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="color-scheme" content="light">
 <meta name="theme-color" content="#4a7fae">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Drop World">
-<meta property="og:title" content="Drop World: Journey to the Sea">
-<meta property="og:description" content="Journey to the Sea — a small game written in the Blood language.">
+<meta name="application-name" content="Drop World">
+<meta name="msapplication-TileColor" content="#4a7fae">
+<meta name="msapplication-TileImage" content="/icons/icon-192.png">
+<link rel="canonical" href="https://drop-world.pages.dev/">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/drop_world.wasm" as="fetch" type="application/wasm" crossorigin>
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Drop World">
+<meta property="og:title" content="Drop World: Journey to the Sea">
+<meta property="og:description" content="Guide a little droplet across plain, desert and forest, along the river to the ocean. Free in your browser - installable, playable offline, with a daily challenge.">
+<meta property="og:url" content="https://drop-world.pages.dev/">
+<meta property="og:image" content="https://drop-world.pages.dev/images/hero.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1100">
+<meta property="og:image:height" content="626">
+<meta property="og:image:alt" content="Drop World - the race begins on the green plain">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Drop World: Journey to the Sea">
+<meta name="twitter:description" content="Guide a little droplet across plain, desert and forest, along the river to the ocean. Free in your browser - installable and playable offline.">
+<meta name="twitter:image" content="https://drop-world.pages.dev/images/hero.jpg">
+<meta name="twitter:image:alt" content="Drop World - the race begins on the green plain">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "VideoGame",
+      "@id": "https://drop-world.pages.dev/#game",
+      "name": "Drop World: Journey to the Sea",
+      "alternateName": "Drop World",
+      "url": "https://drop-world.pages.dev/",
+      "description": "Guide a little droplet across plain, desert and forest, along the river to the ocean. A free browser game written in Blood, running with WebAssembly and WebGL2.",
+      "image": "https://drop-world.pages.dev/images/hero.jpg",
+      "screenshot": [
+        "https://drop-world.pages.dev/images/plain.jpg",
+        "https://drop-world.pages.dev/images/desert.jpg",
+        "https://drop-world.pages.dev/images/forest.jpg",
+        "https://drop-world.pages.dev/images/sea.jpg"
+      ],
+      "genre": ["Adventure", "Platformer", "Racing"],
+      "gamePlatform": ["Web browser", "Progressive Web App"],
+      "applicationCategory": "GameApplication",
+      "operatingSystem": "Any (web browser)",
+      "inLanguage": "en",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock" },
+      "playMode": "SinglePlayer",
+      "author": { "@type": "Organization", "name": "Drop World" }
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://drop-world.pages.dev/#website",
+      "name": "Drop World: Journey to the Sea",
+      "url": "https://drop-world.pages.dev/",
+      "inLanguage": "en",
+      "about": { "@id": "https://drop-world.pages.dev/#game" }
+    }
+  ]
+}
+</script>
+<script>
+/* PWA: capture the install prompt for an in-game Install button, and
+   register the service worker for offline play. Other modules listen for
+   'dw:installable' / 'dw:installed' / 'dw:update-available' on window and
+   may call window.__dwPromptInstall() from a user gesture. */
+(function () {
+  'use strict';
+  window.__dwInstallPrompt = null;
+  window.__dwInstalled = !!(
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    window.navigator.standalone
+  );
+
+  window.addEventListener('beforeinstallprompt', function (event) {
+    event.preventDefault(); // keep the mini-infobar away; we offer install in-game
+    window.__dwInstallPrompt = event;
+    window.dispatchEvent(new CustomEvent('dw:installable'));
+  });
+
+  window.addEventListener('appinstalled', function () {
+    window.__dwInstallPrompt = null;
+    window.__dwInstalled = true;
+    window.dispatchEvent(new CustomEvent('dw:installed'));
+  });
+
+  /* Returns a promise for 'accepted' | 'dismissed' | 'unavailable'. */
+  window.__dwPromptInstall = function () {
+    var promptEvent = window.__dwInstallPrompt;
+    if (!promptEvent) return Promise.resolve('unavailable');
+    window.__dwInstallPrompt = null; // a deferred prompt can be used only once
+    promptEvent.prompt();
+    return promptEvent.userChoice.then(function (choice) {
+      return choice && choice.outcome ? choice.outcome : 'dismissed';
+    }).catch(function () { return 'dismissed'; });
+  };
+
+  if ('serviceWorker' in navigator &&
+      (location.protocol === 'https:' || location.hostname === 'localhost' ||
+       location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function (reg) {
+        window.__dwSwRegistration = reg;
+        reg.addEventListener('updatefound', function () {
+          var worker = reg.installing;
+          if (!worker) return;
+          worker.addEventListener('statechange', function () {
+            if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+              window.dispatchEvent(new CustomEvent('dw:update-available'));
+            }
+          });
+        });
+      }).catch(function () { /* offline play is a bonus; never block the game */ });
+    });
+  }
+})();
+</script>
 <style>
   :root {
     --game-left: 0px; --game-w: 100vw;
@@ -239,6 +361,10 @@ import { createPowerups } from "./gl/powerups.js";
 import { createCritters } from "./gl/critters.js";
 import { createLife } from "./gl/life.js";
 import { createFeedback, shakeOffset, audioState } from "./gl/feedback.js";
+import "./gl/meta.js";
+import "./gl/share.js";
+import "./gl/access.js";
+import "./gl/extras.js";
 "use strict";
 // Drop World web host (perf architecture, 2026-12-30):
 // Blood simulates + software-renders at a low internal resolution;
@@ -258,6 +384,8 @@ const restartBtn = document.getElementById("restartBtn");
 const perfEl = document.getElementById("perf");
 const PERF = new URLSearchParams(location.search).has("perf");
 if (PERF) perfEl.style.display = "block";
+// Growth-wave state hook: meta/share/access/extras modules read this.
+window.__dwState = { st: 0, zone: 0, dew: 0, chk: 0, resp: 0, px: 0, py: 0, time: 0 };
 
 let ex = null;          // wasm exports
 let handle = 0n;        // u64 game handle
@@ -317,7 +445,8 @@ function adaptQuality(workMs, frameMs, now) {
     return;
   }
   if (slowCount > 0) slowCount--;
-  if (workEma < 7.5 && frameEma < 17.5 && qTier < maxTier) {
+  const qCap = window.__dwQuality === "battery" ? 1 : window.__dwQuality === "balanced" ? 3 : maxTier;
+  if (workEma < 7.5 && frameEma < 17.5 && qTier < Math.min(maxTier, qCap)) {
     if (!goodSince) goodSince = now;
     if (now - goodSince > 3000 && now - lastTierChange > 4000)
       setTier(qTier + 1, now);
@@ -613,6 +742,7 @@ function drawGL() {
     sceneView = new Float32Array(ex.memory.buffer, scenePtr, 128);
   const sc = sceneView;
   const px = sc[0], py = sc[1], yaw = sc[8], pitch = sc[9];
+  window.__dwState.px = px; window.__dwState.py = py; window.__dwState.time = sc[21];
   const fx = Math.sin(yaw), fy = -Math.cos(yaw);
   const gy = C.terrainHeight(px, py);
   const camX = px - fx * 8.5, camZ = py - fy * 8.5;
@@ -722,6 +852,10 @@ function frame(ts) {
         document.body.classList.toggle("playing", st === 1 || st === 3);
         pauseBtn.textContent = st === 3 ? "▶" : "⏸";
         pauseBtn.setAttribute("aria-pressed", st === 3 ? "true" : "false");
+        Object.assign(window.__dwState, { st, zone, dew, chk, resp });
+        window.dispatchEvent(new CustomEvent("dw:state", { detail: window.__dwState }));
+        if (st === 2 && (prev & 15) !== 2)
+          window.dispatchEvent(new CustomEvent("dw:finish", { detail: window.__dwState }));
         if (window.DropAudio && prev >= 0) {
           const pst = prev & 15, pzone = (prev >> 4) & 15;
           const pdew = (prev >> 8) & 255, pchk = (prev >> 16) & 255;

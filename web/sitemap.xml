@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://drop-world.pages.dev/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://drop-world.pages.dev/images/hero.jpg</image:loc>
+      <image:title>Drop World: Journey to the Sea</image:title>
+      <image:caption>Guide a little droplet across plain, desert and forest, along the river to the ocean.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://drop-world.pages.dev/images/plain.jpg</image:loc>
+      <image:title>Green plain</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://drop-world.pages.dev/images/desert.jpg</image:loc>
+      <image:title>Hot desert</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://drop-world.pages.dev/images/forest.jpg</image:loc>
+      <image:title>Shade forest</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://drop-world.pages.dev/images/sea.jpg</image:loc>
+      <image:title>Reaching the sea</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://drop-world.pages.dev/?daily=1</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+</urlset>
