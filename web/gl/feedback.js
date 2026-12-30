@@ -36,6 +36,7 @@ const I = {
   combo: 62, combo_t: 63, score: 64, golden_count: 65,
   shield_t: 66, speed_t: 67, magnet_t: 68, slowmo_t: 69, flask_charges: 70,
   vignette: 80, popup_id: 81, popup_t: 82, shake_amp: 83,
+  cur_strength: 94, riding: 95,
 };
 
 export const POPUP = {
@@ -100,10 +101,21 @@ export function shakeOffset(scene, time) {
 //   danger: drying/heat/danger — duck music, close the pad filter, heartbeat
 //   race:   countdown anticipation, then speed while racing — lift tempo
 //   combo:  chain height while its window is open — brighter/denser plucks
+//   flow:   riding the (now faster) river current — the pad brightens with
+//           the current even outside a race/combo, via the combo channel
+//           the host already maps to filter cutoff; also returned as its
+//           own field for hosts that want a dedicated water layer.
 export function audioState(scene) {
   const state = Math.round(at(scene, I.state));
-  if (state !== 1) return { danger: 0, race: 0, combo: 0 };
+  if (state !== 1) return { danger: 0, race: 0, combo: 0, flow: 0 };
   const danger = vignetteLevel(scene);
+  const speed = Math.hypot(at(scene, I.vel_x), at(scene, I.vel_y));
+  // Rescaled for the faster current: full lift now needs ~7.5 m/s, so
+  // ordinary running no longer saturates the mix.
+  const speedNorm = clamp01(speed / 7.5);
+  const riding = at(scene, I.riding) > 0.5;
+  const flow = clamp01((riding ? 0.45 * clamp01(at(scene, I.cur_strength)) : 0)
+    + 0.55 * speedNorm);
   let race = 0;
   if (scene && scene.length > I.race_phase) {
     const phase = Math.round(at(scene, I.race_phase));
@@ -111,17 +123,17 @@ export function audioState(scene) {
     if (countdown > 0 || phase === 0) {
       race = 0.55 + 0.45 * clamp01(1 - Math.max(countdown, 0) / 3);
     } else if (phase === 1) {
-      const speed = Math.hypot(at(scene, I.vel_x), at(scene, I.vel_y));
-      race = 0.35 + 0.65 * clamp01(speed / 4.6);
+      race = 0.35 + 0.65 * Math.max(speedNorm, flow);
     } else if (phase === 2) {
       race = 0.2;
     }
   }
   const combo = Math.round(at(scene, I.combo));
-  const comboLevel = combo >= 2
+  const chain = combo >= 2
     ? clamp01((combo - 1) / 8) * clamp01(at(scene, I.combo_t) / 1.0)
     : 0;
-  return { danger, race: clamp01(race), combo: comboLevel };
+  return { danger, race: clamp01(race),
+           combo: Math.max(chain, flow * 0.5), flow };
 }
 
 const MEDAL_NAME = ["", "BRONZE MEDAL!", "SILVER MEDAL!", "GOLD MEDAL!"];
@@ -235,6 +247,61 @@ export function createFeedback(canvas, opts = {}) {
         }
         ctx.stroke();
       }
+    }
+    ctx.restore();
+  }
+
+  // -- current speed streaks -------------------------------------------------
+  // Short radial streaks at the screen edges when moving fast or riding a
+  // strong current: the faster river now *feels* fast. Centre stays clear,
+  // deterministic phases (no Math.random), off for reduced motion.
+  function flowStreaks(scene, w, h) {
+    if (reduced) return;
+    const speed = Math.hypot(at(scene, I.vel_x), at(scene, I.vel_y));
+    const riding = at(scene, I.riding) > 0.5;
+    const strength = clamp01(at(scene, I.cur_strength));
+    const intensity = clamp01(clamp01((speed - 3.2) / 4.5) * 0.75
+      + (riding ? strength * 0.5 : 0));
+    if (intensity < 0.06) return;
+    const t = at(scene, I.time_s), u = Math.min(w, h);
+    const cx = w / 2, cy = h * 0.46;
+    ctx.save(); ctx.lineCap = "round";
+    for (let i = 0; i < 14; i++) {
+      const ang = i / 14 * 6.2831853 + 0.37 * Math.sin(i * 2.39);
+      const phase = (t * (0.55 + intensity * 0.9) + i * 0.618) % 1;
+      const r0 = u * (0.34 + phase * 0.30);
+      const len = (16 + 44 * intensity) * (0.5 + phase * 0.5);
+      const dx = Math.cos(ang), dy = Math.sin(ang) * 0.82;
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * r0, cy + dy * r0);
+      ctx.lineTo(cx + dx * (r0 + len), cy + dy * (r0 + len));
+      ctx.strokeStyle = "rgba(190,235,255," +
+        ((1 - phase) * intensity * 0.38).toFixed(3) + ")";
+      ctx.lineWidth = 1.6 + 1.8 * intensity;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // -- obstacle near-miss warning --------------------------------------------
+  // Amber corner brackets that tighten and brighten as obstacle_near rises:
+  // a distinct "something is close" cue, separate from the red dry vignette.
+  function nearWarning(scene, w, h) {
+    const near = clamp01(at(scene, I.obstacle_near));
+    if (near < 0.08) return;
+    const t = at(scene, I.time_s), u = Math.min(w, h);
+    const pulse = reduced ? 0.85 : 0.72 + 0.28 * Math.sin(t * (7 + 7 * near));
+    const inset = 10 + (1 - near) * 8, len = clamp(u * 0.09, 28, 54);
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,178,84," + (0.30 + 0.65 * near * pulse) + ")";
+    ctx.lineWidth = 3 + 3 * near; ctx.lineCap = "round";
+    for (const [cx, cy, sx, sy] of [[inset, inset, 1, 1],
+        [w - inset, inset, -1, 1], [inset, h - inset, 1, -1],
+        [w - inset, h - inset, -1, -1]]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * len, cy); ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + sy * len);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -471,7 +538,10 @@ export function createFeedback(canvas, opts = {}) {
     if (state === 0) return;                    // intro: hud owns the screen
     if (phase !== "over" && state !== 2) vignette(scene, w, h);
     if (phase === "under") return;
-    if (state === 1) { combo(scene, w, h); chips(scene, w, h); }
+    if (state === 1) {
+      flowStreaks(scene, w, h); nearWarning(scene, w, h);
+      combo(scene, w, h); chips(scene, w, h);
+    }
     // Popups while playing; medal banner may land on the ending screen.
     if (state === 1 || (state === 2 &&
         Math.round(at(scene, I.popup_id)) === POPUP.MEDAL)) {

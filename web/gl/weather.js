@@ -9,6 +9,10 @@
 // always computed from that shared formula (no scene slots for them).
 // Draw AFTER terrain/props/water, BEFORE the 2D HUD: streaks, rain, splash
 // rings, dust-devil cones + motes, then a translucent cloud/dust overlay.
+// Wave-2 speed-feel items 7-10 (this file): (7) apparent-wind rush streaks
+// past 5 m/s, (8) rain rings advected/stretched by the river current
+// (scene[92..93]), (9) wet-lens rain droplets on the overlay, (10) sea-mouth
+// spray mist scaling with current speed.
 import * as DefaultCommon from './common.js';
 
 // ------------------------------------------------- shared schedule (Blood)
@@ -60,6 +64,8 @@ layout(location=1) in vec4 aSeed;
 uniform mat4 uView, uProj;
 uniform vec3 uCamPos, uCenter;
 uniform vec2 uWind;
+uniform vec2 uStreakWind; // wave-2 #7: wind + apparent rush
+uniform vec2 uCurrent;    // wave-2 #8: river current, m/s game axes
 uniform float uTime, uMode, uIntensity, uGroundY;
 out vec2 vUv;
 out float vAlpha;
@@ -70,14 +76,16 @@ void main(){
   vec3 camRight = vec3(uView[0][0], uView[1][0], uView[2][0]);
   vec3 camUp = vec3(uView[0][1], uView[1][1], uView[2][1]);
   if (uMode < 0.5) {
-    // Wind streaks: elongated quads streaming along the applied wind.
-    vec3 dir = normalize(vec3(uWind.x, 0.0, uWind.y) + vec3(0.001, 0.0, 0.0));
+    // Wind streaks: elongated quads streaming along the streak wind
+    // (wave-2 #7: includes apparent wind from the droplet's own speed,
+    // so air visibly rushes past in the rapids and at the sea mouth).
+    vec3 dir = normalize(vec3(uStreakWind.x, 0.0, uStreakWind.y) + vec3(0.001, 0.0, 0.0));
     vec3 perp = vec3(-dir.z, 0.0, dir.x);
-    float speed = 2.5 + length(uWind) * 4.0;
+    float speed = 2.5 + length(uStreakWind) * 4.0;
     float along = mod(aSeed.x * 36.0 + uTime * speed * (0.7 + aSeed.w * 0.6), 36.0) - 18.0;
     vec3 pos = uCenter + dir * along + perp * (aSeed.y * 30.0 - 15.0)
              + vec3(0.0, 0.3 + aSeed.z * 4.5, 0.0);
-    float len = 0.7 + length(uWind) * 0.9 + aSeed.w * 0.5;
+    float len = 0.7 + length(uStreakWind) * 0.9 + aSeed.w * 0.5;
     world = pos + dir * aCorner.x * len * 0.5 + vec3(0.0, 1.0, 0.0) * aCorner.y * 0.02;
     alpha *= 1.0 - abs(along) / 18.0;
   } else if (uMode < 1.5) {
@@ -91,14 +99,22 @@ void main(){
     alpha *= 0.35 + 0.65 * smoothstep(0.0, 1.5, yOff);
   } else if (uMode < 2.5) {
     // Splash rings: flat expanding rings on the ground around the droplet.
+    // Wave-2 #8: rings landing on the river are carried downstream and
+    // stretched along the current over their life, by scene[92..93] m/s.
     float cyc = fract(uTime * (0.9 + aSeed.w * 0.7) + aSeed.x * 7.0);
     vec3 pos = vec3(uCenter.x + (aSeed.x - 0.5) * 22.0,
                     uGroundY + 0.05 + aSeed.z * 0.04,
                     uCenter.z + (aSeed.y - 0.5) * 22.0);
+    float curLen = length(uCurrent);
+    pos.xz += uCurrent * cyc * 0.55;
     float r = 0.06 + cyc * 0.30;
-    world = pos + vec3(aCorner.x * r, 0.0, aCorner.y * r);
+    vec2 cdir = curLen > 0.05 ? uCurrent / curLen : vec2(0.0, -1.0);
+    vec2 cperp = vec2(-cdir.y, cdir.x);
+    float stretch = 1.0 + min(curLen * 0.09, 0.85);
+    vec2 off = cdir * (aCorner.x * r * stretch) + cperp * (aCorner.y * r);
+    world = pos + vec3(off.x, 0.0, off.y);
     alpha *= 1.0 - cyc;
-  } else {
+  } else if (uMode < 3.5) {
     // Dust motes orbiting a devil centre (uCenter), rising and widening.
     float h = fract(aSeed.z + uTime * 0.14 * (0.7 + aSeed.w));
     float ang = aSeed.x * 6.2831853 + uTime * (2.2 + aSeed.w * 1.6);
@@ -107,6 +123,16 @@ void main(){
     float size = 0.10 + h * 0.35;
     world = pos + camRight * aCorner.x * size + camUp * aCorner.y * size;
     alpha *= (1.0 - h) * 0.8;
+  } else {
+    // Wave-2 #10: sea-mouth spray mist: soft puffs born at the river
+    // mouth, drifting out to sea (-z) and expanding as they fade.
+    float h = fract(aSeed.z + uTime * 0.10 * (0.7 + aSeed.w));
+    vec3 pos = uCenter + vec3((aSeed.x - 0.5) * (3.0 + h * 7.0),
+                              h * (1.2 + aSeed.y * 1.8),
+                              -h * (4.0 + aSeed.w * 5.0) + (aSeed.y - 0.5) * 3.0);
+    float size = 0.35 + h * 1.1;
+    world = pos + camRight * aCorner.x * size + camUp * aCorner.y * size;
+    alpha *= (1.0 - h) * smoothstep(0.0, 0.15, h) * 0.5;
   }
   float dist = length(world - uCamPos);
   vAlpha = alpha * exp(-dist * 0.012);
@@ -182,16 +208,29 @@ precision highp float;
 in vec2 vNdc;
 uniform float uTime, uRain, uDustNear;
 out vec4 fragColor;
+float lensHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main(){
   // Slow drifting cloud masses, darker toward the top of the frame.
   float cloud = 0.5 + 0.28 * sin(vNdc.x * 3.1 + uTime * 0.05 + sin(vNdc.y * 2.3 - uTime * 0.03) * 1.6)
                       + 0.22 * sin(vNdc.x * 6.7 - uTime * 0.08 + vNdc.y * 4.1);
   float rainA = uRain * (0.08 + 0.15 * smoothstep(-0.4, 1.0, vNdc.y)) * (0.7 + 0.45 * cloud);
+  // Wave-2 #9: wet-lens droplets sliding slowly down the frame in rain,
+  // each a soft body with a bright rim; one cheap hashed grid layer.
+  vec2 lg = vec2(vNdc.x * 7.0, vNdc.y * 4.5 - uTime * 0.045);
+  vec2 lid = floor(lg);
+  float lh = lensHash(lid);
+  vec2 lc = vec2(lensHash(lid + 7.0) - 0.5, lensHash(lid + 13.0) - 0.5) * 0.55;
+  float ld = length((fract(lg) - 0.5 - lc) * vec2(1.0, 1.35));
+  float lensOn = step(0.55, lh) * uRain;
+  float lensBody = smoothstep(0.20, 0.05, ld) * lensOn;
+  float lensRim = smoothstep(0.035, 0.0, abs(ld - 0.16)) * lensOn;
+  rainA += lensBody * 0.05 + lensRim * 0.10;
   float dustA = uDustNear * 0.17 * (0.8 + 0.3 * cloud);
   float a = min(rainA + dustA, 0.30);
   if (a < 0.003) discard;
   vec3 col = mix(vec3(0.16, 0.22, 0.30), vec3(0.55, 0.42, 0.26),
                  dustA / max(rainA + dustA, 0.001));
+  col = mix(col, vec3(0.85, 0.93, 1.0), clamp(lensRim * 1.4, 0.0, 0.6)); // #9 rim glint
   fragColor = vec4(col, a);
 }`;
 
@@ -228,6 +267,7 @@ export function createWeather(gl, C) {
   const coneProg = compile(gl, CONE_VS, CONE_FS);
   const overlayProg = compile(gl, OVERLAY_VS, OVERLAY_FS);
   const uPart = getU(gl, partProg, ['uView', 'uProj', 'uCamPos', 'uCenter', 'uWind',
+    'uStreakWind', 'uCurrent',
     'uTime', 'uMode', 'uIntensity', 'uGroundY', 'uColor', 'uAlpha']);
   const uCone = getU(gl, coneProg, ['uView', 'uProj', 'uCenter', 'uCamPos', 'uTime', 'uStrength']);
   const uOver = getU(gl, overlayProg, ['uTime', 'uRain', 'uDustNear']);
@@ -333,6 +373,17 @@ export function createWeather(gl, C) {
       windX = 0; windY = 0; rain = 0; dust = 0;
     }
     const windMag = Math.hypot(windX, windY);
+    // Wave-2 #7/#8/#10 inputs: droplet velocity (scene[2..3]) and river
+    // current velocity (scene[92..93], m/s) when the wide scene is present.
+    const velX = scene && finite(scene[2]) ? scene[2] : 0;
+    const velY = scene && finite(scene[3]) ? scene[3] : 0;
+    const curX = scene && scene.length > 93 && finite(scene[92]) ? scene[92] : 0;
+    const curY = scene && scene.length > 93 && finite(scene[93]) ? scene[93] : 0;
+    const curSpeed = Math.hypot(curX, curY);
+    const speed = Math.hypot(velX, velY);
+    const rushAmt = state === 1 ? clamp((speed - 5.0) / 6.5, 0, 1) : 0;
+    const streakWindX = windX - velX * rushAmt * 0.45;
+    const streakWindY = windY - velY * rushAmt * 0.45;
     const devils = [devilAt(time, 0, riverX), devilAt(time, 1, riverX)];
     let dustNear = 0;
     for (const d of devils) {
@@ -355,6 +406,8 @@ export function createWeather(gl, C) {
     gl.uniformMatrix4fv(uPart.uProj, false, proj);
     gl.uniform3f(uPart.uCamPos, camPos[0], camPos[1], camPos[2]);
     gl.uniform2f(uPart.uWind, windX, windY);
+    if (uPart.uStreakWind) gl.uniform2f(uPart.uStreakWind, streakWindX, streakWindY);
+    if (uPart.uCurrent) gl.uniform2f(uPart.uCurrent, curX, curY);
     gl.uniform1f(uPart.uTime, time);
     gl.uniform1f(uPart.uGroundY, groundY);
     gl.bindVertexArray(partVao);
@@ -371,13 +424,23 @@ export function createWeather(gl, C) {
     // Streaks tint sandy in desert/beach, near-white elsewhere.
     const streakCol = (zone === 1 || zone === 4) ? [0.96, 0.86, 0.64] : [0.92, 0.97, 1.0];
     part(0, counts.wind, px, groundY, py,
-      clamp(windMag / 1.1, 0, 1), streakCol, 0.34);
+      clamp(Math.max(windMag / 1.1, rushAmt * 1.2), 0, 1), streakCol, 0.34);
     part(1, counts.rain, px, groundY, py, rain, [0.72, 0.84, 0.96], 0.55);
     part(2, counts.splash, px, groundY, py, rain, [0.85, 0.93, 1.0], 0.50);
     for (const d of devils) {
       if (d.strength <= 0.02) continue;
       part(3, counts.motes, d.x, terrainHeight(d.x, d.y), d.y,
         d.strength, [0.88, 0.74, 0.52], 0.42);
+    }
+    // Wave-2 #10: spray mist where the fast river meets the sea; one
+    // extra instanced draw only near the beach/mouth, strength from the
+    // current speed (ambient floor so it reads from the bank too).
+    if ((zone >= 4 || py < -318) && py > -395) {
+      const mouthX = riverX(-350);
+      const mist = clamp(Math.max(curSpeed / 9.2, py < -330 ? 0.8 : 0.45), 0, 1);
+      part(4, Math.max(24, counts.motes >> 1), mouthX,
+        terrainHeight(mouthX, -350) + 0.4, -350,
+        mist, [0.90, 0.97, 1.0], 0.30);
     }
 
     // 2) Dust-devil cones (only while a devil is alive; dust_t gates alpha).

@@ -42,8 +42,13 @@
 // deterministically at rebuild so ambient_life can scale the drawn
 // prefix without spatial bias.
 //
-// Draw calls: <= 11 (6 detail archetypes + 3 critter kinds + 2 point
-// passes), typically 6-9 because archetypes are zone-gated.
+// Wave 2 additions: dragonflies darting over the banks, lily pads with
+// lotus blooms at the water edge, grass/reeds bending away from the
+// droplet as it passes, butterflies periodically perching with folded
+// wings, and fireflies blinking in travelling synchronised waves.
+//
+// Draw calls: <= 13 (7 detail archetypes + 4 critter kinds + 2 point
+// passes), typically 7-10 because archetypes are zone-gated.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -483,6 +488,53 @@ function fishMesh() {
   return B;
 }
 
+function lilyPadMesh() {
+  const B = builder();
+  // Pad: fan disc with a wedge notch, rim lifted a touch, two greens.
+  const seg = 9, greens = [hex(0x3e9a4e), hex(0x55b45e)];
+  const rim = (a, r) => [Math.cos(a) * r, 0.045, Math.sin(a) * r];
+  for (let i = 0; i < seg; i++) {
+    const a0 = 0.55 + (i / seg) * (TAU - 1.1), a1 = 0.55 + ((i + 1) / seg) * (TAU - 1.1);
+    B.tri([0, 0.015, 0], rim(a0, 0.52), rim(a1, 0.52), greens[i % 2], 0.12);
+    B.tri(rim(a0, 0.52), rim(a0, 0.58), rim(a1, 0.58), greens[(i + 1) % 2], 0.12);
+    B.tri(rim(a0, 0.52), rim(a1, 0.58), rim(a1, 0.52), greens[(i + 1) % 2], 0.12);
+  }
+  // Lotus bloom: pink petals around a gold heart, off-centre.
+  const [fx, fz] = [0.2, 0.14];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU, dx = Math.cos(a), dz = Math.sin(a);
+    B.quad([fx + dx * 0.03, 0.07, fz + dz * 0.03],
+           [fx + dx * 0.11 - dz * 0.055, 0.13, fz + dz * 0.11 + dx * 0.055],
+           [fx + dx * 0.19, 0.08, fz + dz * 0.19],
+           [fx + dx * 0.11 + dz * 0.055, 0.13, fz + dz * 0.11 - dx * 0.055],
+           i % 2 ? hex(0xf6a8c8) : hex(0xf28bb4), 0.2);
+  }
+  B.pyramid(fx, 0.09, fz, 0.05, 0.07, hex(0xffc93e), 0.2);
+  B.sphere(-0.3, 0.07, -0.22, 0.055, 0.085, 0.055, 5, 2,
+    hex(0xf2c4d8), hex(0xffffff), 0.2); // closed bud
+  return B;
+}
+
+function dragonflyMesh() {
+  const B = builder();
+  const teal = hex(0x1f9a9a), blue = hex(0x2a6fd4), dark = hex(0x24303a);
+  // Long segmented abdomen (tail +z), thorax, head with big eyes.
+  B.cyl([0, 0, 0.02], [0, 0.015, 0.62], 0.034, 0.011, 5, teal, blue, 0, 0);
+  B.sphere(0, 0.01, -0.06, 0.065, 0.07, 0.11, 5, 2, blue, teal, 0);
+  B.sphere(0, 0.02, -0.2, 0.055, 0.05, 0.055, 5, 2, dark, dark, 0);
+  B.sphere(0.045, 0.045, -0.22, 0.038, 0.038, 0.038, 4, 2, hex(0x3a5a4a), hex(0x7fd8b0), 0);
+  B.sphere(-0.045, 0.045, -0.22, 0.038, 0.038, 0.038, 4, 2, hex(0x3a5a4a), hex(0x7fd8b0), 0);
+  // Four glassy wings (part = side); shader makes them translucent.
+  for (const side of [-1, 1]) {
+    const wing = [0.9, 0.97, 1.0];
+    B.quad([side * 0.04, 0.06, -0.14], [side * 0.58, 0.09, -0.3],
+           [side * 0.6, 0.08, -0.14], [side * 0.04, 0.06, -0.02], wing, side);
+    B.quad([side * 0.04, 0.055, 0.0], [side * 0.52, 0.07, 0.02],
+           [side * 0.5, 0.06, 0.2], [side * 0.04, 0.05, 0.1], wing, side);
+  }
+  return B;
+}
+
 // ---------------------------------------------------------------- shaders
 const DETAIL_VS = `#version 300 es
 layout(location=0) in vec3 aPos;
@@ -493,7 +545,7 @@ layout(location=4) in vec3 iPos;
 layout(location=5) in vec4 iData; // scale, rotY, tint(-1 cool..1 dry), phase
 uniform mat4 uView; uniform mat4 uProj;
 uniform vec3 uCamPos; uniform float uTime; uniform float uCullR;
-uniform vec2 uWind; uniform float uLifeScale;
+uniform vec2 uWind; uniform float uLifeScale; uniform vec2 uPlayer;
 out vec3 vColor; out vec3 vNorm; out vec3 vWorld;
 void main(){
   float d = distance(iPos.xz, uCamPos.xz);
@@ -509,6 +561,18 @@ void main(){
   float swayAmt = aSway * aSway * scale * 0.09 * gust * shrink;
   p.x += (sin(uTime * 1.6 + ph) + 0.4 * sin(uTime * 2.9 + ph * 1.7)) * swayAmt * swayDir.x;
   p.z += (cos(uTime * 1.3 + ph * 1.3) + 0.4 * sin(uTime * 2.2 + ph)) * swayAmt * swayDir.y;
+  // Droplet proximity: flexible detail (grass, reeds, flowers; aSway
+  // weighted) leans away and dips as the droplet brushes past, then
+  // springs back via the sway above. One uniform, no CPU work.
+  vec2 away = iPos.xz - uPlayer;
+  float pd = length(away);
+  float bend = (1.0 - smoothstep(0.35, 1.7, pd)) * aSway * shrink;
+  if (bend > 0.001 && pd > 0.001) {
+    vec2 dir = away / pd;
+    p.x += dir.x * bend * 0.38 * scale;
+    p.z += dir.y * bend * 0.38 * scale;
+    p.y -= bend * 0.10 * scale;
+  }
   vec3 world = iPos + p;
   vWorld = world; vNorm = n;
   vec3 col = aColor;
@@ -584,11 +648,18 @@ void main(){
       cos(t * 0.53 + ph) * R * 0.53 + cos(t * 1.31 + ph * 2.7) * 0.72,
       0.0,
       -sin(t * 0.41 + ph * 1.3) * R * 0.35 - sin(t * 1.13 + ph) * 0.57);
+    // Perching: every ~48 s the butterfly settles onto the flowers for
+    // a few seconds — wander collapses, body drops to flower height,
+    // wings fold upright with a slow breathing sway.
+    float perch = smoothstep(0.68, 0.92, sin(t * 0.13 + ph * 3.7));
+    off.xz *= 1.0 - 0.88 * perch;
+    off.y = mix(off.y, -0.38, perch);
     pos = iPos + off;
     fwd = normalize(vel + vec3(0.001, 0.0, -0.001));
     // Wing flap with occasional glides.
     float glide = 0.30 + 0.70 * smoothstep(-0.4, 0.5, sin(t * 0.37 + ph * 2.0));
     float flap = sin(t * 17.0 + ph * 7.0) * 1.05 * glide + 0.18;
+    flap = mix(flap, 1.22 + sin(t * 1.7 + ph) * 0.06, perch);
     if (abs(aPart) > 0.5) {
       // Rotate the wing around the body (z) axis: tips rise/fall together.
       float ca = cos(flap);
@@ -615,7 +686,7 @@ void main(){
     bank = dir * 0.38;
     // tint: 0 gull-white .. 1 dark inland silhouette
     col = aColor * mix(vec3(1.0), vec3(0.42, 0.46, 0.52), tint);
-  } else {
+  } else if (uKind < 2.5) {
     // ---- fish: periodic leap arc out of the water + splash rings
     float period = 5.0 + 4.0 * fract(ph * 0.371);
     float cyc = fract(t / period + ph);
@@ -645,6 +716,36 @@ void main(){
     p *= air; // hidden underwater between leaps
     // tint: 0 silver-teal .. 1 warm orange
     col = aColor * mix(vec3(0.85, 1.05, 1.05), vec3(1.25, 0.72, 0.42), tint);
+  } else {
+    // ---- dragonfly: dart-and-hover patrol over the riverbank.
+    // A slow gate shrinks the patrol radius to a hover, then releases
+    // it into a fast dart; wings beat too fast to resolve (small,
+    // rapid flap reads as a glassy blur) and stay translucent.
+    float R = aux * (0.22 + 0.78 * smoothstep(-0.25, 0.65, sin(t * 0.31 + ph * 2.3)));
+    vec3 off = vec3(
+      sin(t * 0.9 + ph) * R + sin(t * 2.7 + ph * 2.0) * 0.35,
+      sin(t * 3.1 + ph * 3.0) * 0.14 + sin(t * 7.3 + ph) * 0.03,
+      cos(t * 0.73 + ph * 1.4) * R * 0.8 + cos(t * 2.3 + ph) * 0.3);
+    vec3 vel = vec3(
+      cos(t * 0.9 + ph) * R * 0.9 + cos(t * 2.7 + ph * 2.0) * 0.95,
+      0.0,
+      -sin(t * 0.73 + ph * 1.4) * R * 0.58 - sin(t * 2.3 + ph) * 0.69);
+    pos = iPos + off;
+    fwd = normalize(vel + vec3(0.001, 0.0, -0.001));
+    float flap = sin(t * 52.0 + ph * 9.0) * 0.38 + 0.12;
+    if (abs(aPart) > 0.5) {
+      float ca = cos(flap);
+      p = vec3(aPos.x * scale * ca, aPos.y * scale + abs(aPos.x * scale) * sin(flap), p.z);
+      n = vec3(n.x * ca, abs(n.x) * sin(flap) + n.y * ca, n.z);
+      col = vec3(0.82, 0.94, 1.0);
+      alpha = 0.38;
+    } else {
+      // tint: mostly teal/blue, a few ember-red individuals.
+      col = aColor * mix(vec3(0.55, 1.15, 1.1), vec3(1.35, 0.5, 0.38),
+                         step(0.78, tint));
+      alpha = 0.96;
+    }
+    bank = clamp(-vel.x * 0.10, -0.45, 0.45);
   }
 
   // Basis from forward: right = fwd x up, up2 = back x right.
@@ -700,7 +801,11 @@ void main(){
       sin(t * (0.35 + seed * 0.4) + seed * 43.0) * 0.85,
       sin(t * (0.55 + seed * 0.5) + seed * 71.0) * 0.38,
       cos(t * (0.30 + seed * 0.4) + seed * 29.0) * 0.85);
-    float blink = pow(0.5 + 0.5 * sin(t * (1.1 + seed * 1.3) + seed * 97.0), 6.0);
+    // Synchronised wave: blink phase is tied to world position (seed
+    // only nudges it), so a pulse of light travels through the forest
+    // instead of every firefly twinkling independently.
+    float wave = (world.x + world.z) * 0.32;
+    float blink = pow(0.5 + 0.5 * sin(t * (1.1 + seed * 0.35) + wave + seed * 9.0), 6.0);
     alpha = uAlpha * (0.12 + 0.88 * blink);
     alpha *= smoothstep(0.8, 2.6, distance(world, uCamPos));
     alpha *= 1.0 - smoothstep(34.0, 46.0, distance(world.xz, uCamPos.xz));
@@ -759,8 +864,15 @@ const DETAIL_TYPES = [
     density: [0.12, 0.6, 0.2, 0.85, 0.4, 0.05], tint: [0, 0.85, -0.1, 0.05, 0.4, 0.3], minRiver: 4.2 },
   { name: 'reed', make: reedMesh, cap: 280, attempts: 1, scale: [0.85, 1.4],
     density: [0, 0, 0, 0, 0, 0], tint: [-0.1, 0.5, -0.15, 0, 0.15, 0.1], minRiver: 0 },
+  { name: 'lilyPad', make: lilyPadMesh, cap: 140, attempts: 1, scale: [0.8, 1.5],
+    density: [0, 0, 0, 0, 0, 0], tint: [-0.1, 0.3, -0.15, 0, 0.1, 0], minRiver: 0 },
 ];
-const REED_IDX = DETAIL_TYPES.length - 1;
+const REED_IDX = 5;
+const LILY_IDX = 6;
+// Lily-pad chance per 3.5 m of river, by zone (calm vegetated water).
+const LILY_CHANCE = [0.55, 0.03, 0.65, 0.3, 0.18, 0];
+// Dragonfly patrol chance per 9 m of river, by zone.
+const DRAGONFLY_P = [0.5, 0.05, 0.55, 0.3, 0.35, 0];
 const REED_CHANCE = [0.6, 0.22, 0.75, 0.55, 0.65, 0.25]; // per 3 m of bank
 const DETAIL_CELL = 4;
 const CRITTER_CELL = 6;
@@ -811,7 +923,7 @@ export function createLife(gl, C) {
     return o;
   };
   const uDetail = locs(detailProg, ['uView', 'uProj', 'uCamPos', 'uTime', 'uCullR',
-    'uWind', 'uLifeScale', 'uSunDir', 'uFogColor', 'uFogDensity']);
+    'uWind', 'uLifeScale', 'uPlayer', 'uSunDir', 'uFogColor', 'uFogDensity']);
   const uCritter = locs(critterProg, ['uView', 'uProj', 'uCamPos', 'uTime', 'uKind',
     'uSunDir', 'uFogColor', 'uFogDensity']);
   const uPoint = locs(pointProg, ['uView', 'uProj', 'uCamPos', 'uTime', 'uMode',
@@ -863,6 +975,7 @@ export function createLife(gl, C) {
   const butterflyLayer = makeInstanced(butterflyMesh(), 56);
   const birdLayer = makeInstanced(birdMesh(), 28);
   const fishLayer = makeInstanced(fishMesh(), 44);
+  const dragonflyLayer = makeInstanced(dragonflyMesh(), 24);
 
   // Firefly anchors (world xyz + seed), rebuilt with critters.
   const FIREFLY_CAP = 240;
@@ -977,7 +1090,7 @@ export function createLife(gl, C) {
       for (let cx = cx0; cx <= cx1; cx++) {
         for (let ti = 0; ti < DETAIL_TYPES.length; ti++) {
           const def = DETAIL_TYPES[ti];
-          if (ti === REED_IDX) continue; // dedicated bank scan below
+          if (ti === REED_IDX || ti === LILY_IDX) continue; // dedicated scans below
           const maxDensity = Math.max(...def.density);
           if (maxDensity <= 0) continue;
           const rng = cellRng(cx, cz, ti * 17 + 103);
@@ -1029,13 +1142,33 @@ export function createLife(gl, C) {
       }
     }
 
+    // Lily pads: floating at the calm water edge, inside the reed line.
+    {
+      const layer = detailLayers[LILY_IDX], def = DETAIL_TYPES[LILY_IDX];
+      const y0 = Math.floor((centerZ - genR) / 3.5), y1 = Math.ceil((centerZ + genR) / 3.5);
+      for (let yi = y0; yi <= y1; yi++) {
+        const rng = cellRng(yi, 991, 13);
+        const rAccept = rng(), rSide = rng(), rOff = rng(), rJit = rng();
+        const rScale = rng(), rRot = rng(), rTint = rng(), rPhase = rng();
+        const z = yi * 3.5 + rJit * 2.6;
+        const zone = clamp(A.zoneAt(z) | 0, 0, 5);
+        if (rAccept >= LILY_CHANCE[zone] * q.density) continue;
+        const x = A.riverX(z) + (rSide < 0.5 ? -1 : 1) * (2.7 + rOff * 1.1);
+        const dx = x - centerX, dz = z - centerZ;
+        if (dx * dx + dz * dz > genR2 || Math.abs(x) > 84 || z > 26 || z < -345) continue;
+        const scale = def.scale[0] + rScale * (def.scale[1] - def.scale[0]);
+        const tint = clamp(def.tint[zone] + (rTint - 0.5) * 0.5, -1, 1);
+        pushInstance(layer, x, -0.42, z, scale, rRot * TAU, tint, rPhase * TAU);
+      }
+    }
+
     for (const layer of detailLayers) upload(layer);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
   }
 
   function rebuildCritters(centerX, centerZ, tier) {
     const q = QUALITY[tier];
-    for (const layer of [butterflyLayer, birdLayer, fishLayer]) {
+    for (const layer of [butterflyLayer, birdLayer, fishLayer, dragonflyLayer]) {
       layer.count = 0; layer.overflow = 0;
     }
     fireflyCount = 0;
@@ -1119,6 +1252,26 @@ export function createLife(gl, C) {
       }
     }
 
+    // Dragonflies: patrol anchors just off the banks, low over the water.
+    {
+      const R = 52;
+      const y0 = Math.floor((centerZ - R) / 9), y1 = Math.ceil((centerZ + R) / 9);
+      for (let yi = y0; yi <= y1; yi++) {
+        const rng = cellRng(yi, 401, 17);
+        const rAccept = rng(), rSide = rng(), rOff = rng(), rJit = rng();
+        const rScale = rng(), rPhase = rng(), rTint = rng(), rAux = rng(), rH = rng();
+        const z = yi * 9 + rJit * 6.0;
+        const zone = clamp(A.zoneAt(z) | 0, 0, 5);
+        if (z > 24 || z < -348) continue;
+        if (rAccept >= DRAGONFLY_P[zone] * (0.4 + 0.6 * q.density)) continue;
+        const x = A.riverX(z) + (rSide < 0.5 ? -1 : 1) * (3.2 + rOff * 2.6);
+        if (Math.abs(x) > 84 || Math.abs(x - centerX) > R + 8) continue;
+        const y = Math.max(A.terrainHeight(x, z), -0.48) + 0.85 + rH * 0.8;
+        pushInstance(dragonflyLayer, x, y, z,
+          0.8 + rScale * 0.45, rPhase * TAU, rTint, 1.2 + rAux * 1.6);
+      }
+    }
+
     // Birds: big 56 m cells, high circles; visible from far, so the scan
     // reaches well past the detail radius.
     {
@@ -1148,9 +1301,10 @@ export function createLife(gl, C) {
     shuffleInstances(butterflyLayer, seedA, seedB);
     shuffleInstances(birdLayer, seedA + 31, seedB);
     shuffleInstances(fishLayer, seedA, seedB + 57);
+    shuffleInstances(dragonflyLayer, seedA + 71, seedB + 3);
     shuffleFireflies(seedA + 13, seedB + 7);
 
-    for (const layer of [butterflyLayer, birdLayer, fishLayer]) upload(layer);
+    for (const layer of [butterflyLayer, birdLayer, fishLayer, dragonflyLayer]) upload(layer);
     gl.bindBuffer(gl.ARRAY_BUFFER, fireflyBuf);
     if (fireflyCount > 0) {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, fireflyData.subarray(0, fireflyCount * 4));
@@ -1216,6 +1370,9 @@ export function createLife(gl, C) {
     gl.uniform1f(uDetail.uCullR, curRadius);
     gl.uniform2f(uDetail.uWind, windX, windY);
     gl.uniform1f(uDetail.uLifeScale, 0.88 + 0.12 * ambient);
+    // Droplet world XZ for the proximity bend (far away when unknown).
+    gl.uniform2f(uDetail.uPlayer,
+      at(0) !== null ? scene[0] : 9999, at(1) !== null ? scene[1] : 9999);
     gl.uniform3f(uDetail.uSunDir, A.sun[0], A.sun[1], A.sun[2]);
     gl.uniform3f(uDetail.uFogColor, fog[0], fog[1], fog[2]);
     gl.uniform1f(uDetail.uFogDensity, fogDensity);
@@ -1233,6 +1390,7 @@ export function createLife(gl, C) {
       [butterflyLayer, 0, lifeFrac * (1 - 0.85 * rain)],
       [birdLayer, 1, 0.4 + 0.6 * ambient],
       [fishLayer, 2, lifeFrac],
+      [dragonflyLayer, 3, lifeFrac * (1 - 0.9 * rain)],
     ];
     gl.useProgram(critterProg);
     gl.uniformMatrix4fv(uCritter.uView, false, view);
@@ -1313,12 +1471,15 @@ export function createLife(gl, C) {
       butterflies: butterflyLayer.count,
       birds: birdLayer.count,
       fish: fishLayer.count,
+      dragonflies: dragonflyLayer.count,
       fireflies: fireflyCount,
     };
     triangles += butterflyLayer.count * (butterflyLayer.verts / 3)
       + birdLayer.count * (birdLayer.verts / 3)
-      + fishLayer.count * (fishLayer.verts / 3);
-    overflow += butterflyLayer.overflow + birdLayer.overflow + fishLayer.overflow;
+      + fishLayer.count * (fishLayer.verts / 3)
+      + dragonflyLayer.count * (dragonflyLayer.verts / 3);
+    overflow += butterflyLayer.overflow + birdLayer.overflow + fishLayer.overflow
+      + dragonflyLayer.overflow;
     return {
       instances, critters, totalInstances: total,
       triangles: Math.round(triangles), overflow,
@@ -1328,7 +1489,7 @@ export function createLife(gl, C) {
   }
 
   function dispose() {
-    for (const layer of [...detailLayers, butterflyLayer, birdLayer, fishLayer]) {
+    for (const layer of [...detailLayers, butterflyLayer, birdLayer, fishLayer, dragonflyLayer]) {
       gl.deleteVertexArray(layer.vao);
       gl.deleteBuffer(layer.instBuf);
       for (const b of layer.buffers) gl.deleteBuffer(b);

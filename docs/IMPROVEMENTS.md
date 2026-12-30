@@ -125,3 +125,77 @@ Exactly 100 distinct, implemented improvements, grouped by module. Each item is 
 98. Blood test suite green incl. automated playthrough
 99. Headless desktop + mobile screenshot verification
 100. Live deploy + GitHub push verification (page, wasm, manifest, service worker, commit)
+
+# Wave 2 — 50 more improvements (101-150, 2026-12-31)
+
+Plus the headline fix Amir asked for: the river current is roughly 80%
+faster (plain 2.3 -> 4.2, desert 2.7 -> 4.8, forest 3.1 -> 5.6, hills
+rapids 4.3 -> 7.4, beach 3.6 -> 6.2 m/s, sea mouth surge to 9.2 m/s,
+paddle authority 45% -> 65%, in-water speed cap 8.0 -> 11.5 m/s).
+Checkpoint pools stay forgiving. Race par/medals unchanged: land sections
+still dominate a full run, so the clock stays honest.
+
+## Water & weather feel (web/gl/water.js, web/gl/weather.js)
+
+101. Ambient flow rendered at true m/s from the Blood zone table, even seen from the bank
+102. Cross-channel shear: deep core races, bank edges lag
+103. Whitecaps fade in above 6 m/s (rapids and mouth only)
+104. Bow wave and V-wake arms that lengthen/narrow with speed
+105. Rooster-tail spray beads behind the droplet above 4.8 m/s
+106. Droplet stretch/wobble keeps growing up to the 11.5 m/s ceiling
+107. Apparent-wind rush streaks past 5 m/s droplet speed
+108. Rain rings advected downstream and stretched by the current
+109. Wet-lens rain droplets sliding down the overlay
+110. Sea-mouth spray mist drifting out to sea
+
+## Race depth, HUD & feedback (web/gl/hud.js, web/gl/race.js, web/gl/feedback.js)
+
+111. Flow/speed gauge pill with 5-chevron current meter (FLOW / CURRENT / RAPIDS)
+112. Moisture dry-out ETA on the bar (DRY ~42S / +REFILL)
+113. Compass objective distance tag in metres
+114. Next-split live chip with delta vs par pace
+115. Ghost closing-rate trend (m/s gaining/losing)
+116. Split-history pips on the progress strip
+117. PB split comparison on the split banner
+118. Radial current speed streaks at the screen edge
+119. Obstacle near-miss amber corner brackets
+120. Flow-aware audio mix that rises with current speed
+
+## Meta & retention (web/gl/meta.js)
+
+121. XP, levels and 10 droplet titles with progress bar
+122. Weekly challenge with rotating objective and +150 XP
+123. Run journal: last 20 journeys with S/A/B/C/D grades
+124. Form guide: last-5 average, trend, consistency, PB deltas
+125. Zone mastery stars and visit counts on the world map
+126. Editable droplet name used in greetings and toasts
+127. Target-time pledge with hit counter
+128. 28-day activity calendar heatmap
+129. Lifetime playtime and average finish in Stats
+130. Progress export/import via copyable save code
+
+## Share, install & delight (web/gl/share.js, web/gl/extras.js)
+
+131. Paste-a-code challenge decoder with checksum validation
+132. Tiered challenge difficulty: Gentle / Even / Spicy
+133. Copy Markdown result snippet for Discord/forums
+134. Share by email intent
+135. Offline-readiness indicator in the share sheet
+136. Photo-mode filters: Original / Vivid / Golden / Mono
+137. Captioned souvenir screenshots with zone, time and date
+138. Flawless-zone praise toast
+139. Halfway split vs par pace toast
+140. Daily droplet fortune on the intro card
+
+## Accessibility, performance & living detail (web/gl/access.js, web/gl/life.js)
+
+141. Screen-reader announcer for zones, checkpoints, dew, finish
+142. Left-handed layout toggle
+143. Reduce-flashing photosensitivity mode
+144. Larger touch targets independent of HUD text size
+145. Low-battery guard capping Auto quality at <=20% unplugged
+146. Dragonflies patrolling the banks
+147. Lily pads with lotus blooms at the calm water edge
+148. Grass/reeds/flowers bend as the droplet brushes past
+149. Butterflies perch on flowers with folded wings
+150. Synchronized firefly waves travelling through the forest

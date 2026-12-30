@@ -23,10 +23,12 @@
 
 // ---- scene indices (GL-CONTRACT.md) --------------------------------------
 const I = {
-  x: 0, y: 1, yaw: 6, jump_z: 11, moisture: 14, dew_count: 15,
-  dew_mask_lo: 16, dew_mask_hi: 17, zone: 18, state: 19, state_t: 20,
-  time_s: 21, msg_id: 22, msg_t: 23, respawns: 30, finished_s: 31,
-  joy_active: 32, joy_dx: 33, joy_dy: 34,
+  x: 0, y: 1, vel_x: 2, vel_y: 3, yaw: 6, jump_z: 11, moisture: 14,
+  dew_count: 15, dew_mask_lo: 16, dew_mask_hi: 17, zone: 18, state: 19,
+  state_t: 20, time_s: 21, msg_id: 22, msg_t: 23, respawns: 30,
+  finished_s: 31, joy_active: 32, joy_dx: 33, joy_dy: 34,
+  // Water-current fields (128-float scene; guarded by length below).
+  cur_strength: 94, riding: 95,
 };
 const FIELD = ["x", "y", "vel_x", "vel_y", "heading_x", "heading_y", "yaw",
   "pitch", "cam_yaw", "cam_pitch", "cam_speed", "jump_z", "wob", "lean",
@@ -69,6 +71,29 @@ export function createHud(canvas) {
     cDew = -1, cDewT = "DEW 0/36", cSeaM = -2, cSeaT = "", cMsgId = -1,
     cMsg1 = "", cMsg2 = "", cGradH = 0, gradPanel = null, gradScrim = null,
     cBarKey = -1, cBarCol = "#34a4f5";
+  // Wave-2 HUD state: smoothed speed/flow gauge + moisture trend (EMA, so
+  // neither readout jitters frame to frame).
+  let smoothSpeed = 0, gaugeAlpha = 0, prevHudT = -1;
+  let moistPrev = -1, moistRate = 0, cEtaKey = "", cEtaT = "";
+  let cDistM = -1, cDistT = "";
+  function updateTrends(S) {
+    const t = S[I.time_s], dt = prevHudT >= 0 ? t - prevHudT : 0;
+    const speed = Math.hypot(S[I.vel_x] || 0, S[I.vel_y] || 0);
+    if (dt > 0.001 && dt < 0.5) {
+      const k = dt / (dt + 0.18); // ~0.18 s smoothing for the gauge
+      smoothSpeed += (speed - smoothSpeed) * k;
+      const m = clamp(S[I.moisture], 0, 100);
+      if (moistPrev >= 0) {
+        const inst = clamp((m - moistPrev) / dt, -6, 25);
+        moistRate += (inst - moistRate) * (dt / (dt + 1.1));
+      }
+      moistPrev = m;
+    } else if (dt >= 0.5 || dt < 0) { // respawn / pause jump: reseed
+      smoothSpeed = speed; moistPrev = clamp(S[I.moisture], 0, 100);
+      moistRate = 0;
+    }
+    prevHudT = t;
+  }
 
   // -- primitives -----------------------------------------------------------
   function rr(x, y, w, h, r) {
@@ -240,6 +265,20 @@ export function createHud(canvas) {
     if (pct !== cPct) { cPct = pct; cPctT = pct + "%"; }
     text(cPctT, (barX + barX1) / 2, barY + barH / 2 + 0.5,
       clamp(barH * 0.52, 10, 15), 800, "#ffffff");
+    // Moisture trend: estimated seconds until dry at the current drain
+    // rate, or a refill marker while soaking. Hidden when stable/full.
+    if (barX1 - barX > 168) {
+      let etaKey = "", etaCol = "#ffe1b3";
+      if (moistRate < -0.12 && m > 1) {
+        const eta = Math.ceil(m / -moistRate);
+        if (eta < 180) etaKey = "DRY ~" + eta + "S";
+      } else if (moistRate > 0.8 && m < 99) {
+        etaKey = "+REFILL"; etaCol = "#bff3ff";
+      }
+      if (etaKey !== cEtaKey) { cEtaKey = etaKey; cEtaT = etaKey; }
+      if (cEtaT) text(cEtaT, barX1 - 9, barY + barH / 2 + 0.5,
+        clamp(barH * 0.42, 9, 12), 800, etaCol, "right", 0.5);
+    }
     ctx.fillStyle = "rgba(255,255,255,0.18)";
     ctx.fillRect(barX1 + pad, top + pad, 1, panelH - pad * 2);
     text(fmtClock(S[I.time_s]), x1 - pad, barY + barH / 2 + 0.5, big, 800,
@@ -335,6 +374,22 @@ export function createHud(canvas) {
     ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 1.2; ctx.stroke();
     circle(cx + ox - dotR / 3, cy + oy - dotR / 3, dotR / 3);
     ctx.fillStyle = "rgba(225,248,255,0.95)"; ctx.fill();
+    // Objective distance tag pinned to the route dot (metres to the next
+    // puddle, or to the sea), clamped inside the disc.
+    {
+      const distM = Math.round(Math.hypot(tx - S[I.x], ty - S[I.y]));
+      if (distM !== cDistM) { cDistM = distM; cDistT = distM + "M"; }
+      const tagS = clamp(r / 5.2, 9, 12), tagW = cDistT.length * tagS * 0.72 + 12;
+      const tagX = clamp(cx + ox, cx - r + tagW / 2 + 3, cx + r - tagW / 2 - 3);
+      let tagY = cy + oy - dotR - tagS * 0.95;
+      if (tagY < cy - r + tagS) tagY = cy + oy + dotR + tagS * 0.95;
+      rr(tagX - tagW / 2, tagY - tagS * 0.72, tagW, tagS * 1.44, tagS * 0.72);
+      ctx.fillStyle = "rgba(6,28,50,0.78)"; ctx.fill();
+      ctx.strokeStyle = kind === 1 ? "rgba(140,225,255,0.8)"
+        : "rgba(255,214,130,0.8)";
+      ctx.lineWidth = 1; ctx.stroke();
+      text(cDistT, tagX, tagY + 0.5, tagS, 800, "#ffffff");
+    }
     // Player arrow at centre, rotated by yaw (north-up map).
     const dirX = Math.sin(S[I.yaw]), dirY = -Math.cos(S[I.yaw]);
     const perX = Math.cos(S[I.yaw]), perY = Math.sin(S[I.yaw]);
@@ -458,6 +513,50 @@ export function createHud(canvas) {
       rr(pcx - bw * 1.55, pcy - bh / 2, bw, bh, bw / 2); ctx.fill();
       rr(pcx + bw * 0.55, pcy - bh / 2, bw, bh, bw / 2); ctx.fill();
     }
+  }
+
+  // Flow / speed gauge, bottom-centre between the touch controls. Shows
+  // smoothed ground speed plus a 5-chevron current-strength meter while
+  // riding the river (rapids read hotter); plain SPEED on land. Fades in
+  // only while moving or in the current, so it never clutters rest.
+  function flowGauge(S, w, h, u) {
+    const hasCur = S.length > I.riding;
+    const strength = hasCur ? clamp(S[I.cur_strength] || 0, 0, 1) : 0;
+    const riding = hasCur && S[I.riding] > 0.5;
+    const target = (riding || strength > 0.08 || smoothSpeed > 0.6) ? 1 : 0;
+    gaugeAlpha += (target - gaugeAlpha) * 0.14;
+    if (gaugeAlpha < 0.02) return;
+    const pw = clamp(u * 0.32, 116, 168), ph = clamp(u * 0.11, 38, 48);
+    const cx = w / 2, cy = Math.min(h * 0.905, h - ph / 2 - 6);
+    const label = riding
+      ? (strength > 0.66 ? "RAPIDS" : strength > 0.33 ? "CURRENT" : "FLOW")
+      : "SPEED";
+    const hot = riding && strength > 0.66;
+    panel(cx - pw / 2, cy - ph / 2, pw, ph, ph / 2, 0.94 * gaugeAlpha,
+      hot ? "rgba(255,190,90," + 0.85 * gaugeAlpha + ")"
+          : "rgba(140,225,255," + 0.7 * gaugeAlpha + ")");
+    ctx.save(); ctx.globalAlpha = gaugeAlpha;
+    const size = clamp(pw / 11, 11, 15);
+    text(label, cx - pw / 2 + 14, cy - ph * 0.18, size * 0.82, 800,
+      hot ? "#ffd166" : "#afe2fc", "left", 1.5);
+    text(smoothSpeed.toFixed(1) + " M/S", cx + pw / 2 - 14, cy - ph * 0.18,
+      size, 800, "#ffffff", "right", 0.5);
+    // Chevron meter: current strength while riding, speed fraction on land.
+    const fill = Math.round((riding ? strength
+      : clamp(smoothSpeed / 8, 0, 1)) * 5);
+    const cw = pw / 9, chY = cy + ph * 0.24, chH = ph * 0.16;
+    ctx.lineCap = ctx.lineJoin = "round";
+    for (let k = 0; k < 5; k++) {
+      const x = cx + (k - 2) * cw * 1.35;
+      ctx.beginPath();
+      ctx.moveTo(x - cw * 0.42, chY + chH);
+      ctx.lineTo(x, chY - chH);
+      ctx.lineTo(x + cw * 0.42, chY + chH);
+      ctx.strokeStyle = k < fill
+        ? (hot ? "#ffb35c" : "#6ecdfa") : "rgba(255,255,255,0.20)";
+      ctx.lineWidth = Math.max(ph * 0.07, 2.4); ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function toast(S, w, compassBottom) {
@@ -670,10 +769,14 @@ export function createHud(canvas) {
     if (state === 0) { intro(S, w, h, u); return; }
     if (state === 2) { ending(S, w, h, u); return; }
     // Playing (1) and paused (3) share HUD + compass + controls.
+    if (state === 1) updateTrends(S);
     const barBottom = topBar(S, w, h, u);
     const compassBottom = compass(S, w, h, u, barBottom);
     controls(S, w, h, u);
-    if (state === 1) { toast(S, w, compassBottom); zoneCard(S, w, h, u); }
+    if (state === 1) {
+      flowGauge(S, w, h, u);
+      toast(S, w, compassBottom); zoneCard(S, w, h, u);
+    }
     if (state === 3) paused(w, h, u);
   }
   return { draw };

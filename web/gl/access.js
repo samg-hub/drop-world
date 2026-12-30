@@ -6,6 +6,9 @@
 // (window.__dwState + 'dw:state' / 'dw:finish' events) when present and
 // degrades gracefully before it exists. All text English, no network.
 //
+// Wave 2 additions: screen-reader announcer, left-handed layout,
+// reduce-flashing mode, larger touch targets, low-battery quality cap.
+//
 // Settings persist in localStorage "dw_access_v1" and are exposed as
 // window.__dwQuality / window.__dwSensitivity, body classes, CSS vars,
 // and 'dw:quality' / 'dw:sensitivity' / 'dw:access' events for other
@@ -29,6 +32,11 @@ const DEFAULTS = {
   haptics: true,
   fps: false,
   sensitivity: 1,
+  announce: true,        // screen-reader announcements
+  leftHanded: false,     // settings button/drawer on the left
+  reduceFlashing: false, // soften brightness/saturation spikes
+  bigTargets: false,     // larger touch targets
+  batterySaver: true,    // cap quality on low battery (Auto only)
 };
 
 function loadSettings() {
@@ -38,7 +46,8 @@ function loadSettings() {
     if (raw && typeof raw === "object") {
       if (QUALITIES.includes(raw.quality)) s.quality = raw.quality;
       if (COLORBLIND.includes(raw.colorblind)) s.colorblind = raw.colorblind;
-      for (const k of ["highContrast", "reducedMotion", "largeHud", "haptics", "fps"])
+      for (const k of ["highContrast", "reducedMotion", "largeHud", "haptics", "fps",
+        "announce", "leftHanded", "reduceFlashing", "bigTargets", "batterySaver"])
         if (typeof raw[k] === "boolean") s[k] = raw[k];
       if (Number.isFinite(raw.sensitivity))
         s.sensitivity = Math.min(2, Math.max(0.5, raw.sensitivity));
@@ -52,6 +61,10 @@ let els = null;          // injected DOM refs
 let wakeLock = null;     // WakeLockSentinel | null
 let wakeWanted = false;  // true while st === 1 (playing)
 let lastChk = null, lastResp = null, lastSt = null;
+let lastZone = null, lastDewMilestone = 0;
+let batteryLow = false; // <=20% and not charging (see setupBattery)
+const ZONE_NAMES = ["Green Plain", "Dry Desert", "Pine Forest",
+  "Rocky Hills", "Sandy Beach", "The Sea"];
 
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (_) {}
@@ -148,6 +161,25 @@ body.dw-high-contrast #dw-gamepad-status{opacity:1}
 /* Reduced motion: still every CSS animation/transition in the DOM layer. */
 body.dw-reduced-motion *,body.dw-reduced-motion *::before,body.dw-reduced-motion *::after{
   animation:none!important;transition:none!important;scroll-behavior:auto!important}
+/* Screen-reader announcer: present for assistive tech, never visible. */
+#dw-announcer{position:absolute!important;width:1px;height:1px;margin:-1px;
+  padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);
+  white-space:nowrap;border:0}
+/* Left-handed layout: settings button + drawer move to the left edge. */
+body.dw-left-handed #dw-access-btn{right:auto;left:12px}
+body.dw-left-handed #dw-access-drawer{right:auto;left:12px}
+/* Larger touch targets (independent of larger HUD text). */
+body.dw-big-targets .ctl{min-width:64px;min-height:64px}
+body.dw-big-targets #dw-access-btn{width:56px;height:56px;font-size:25px}
+body.dw-big-targets #dw-access-drawer{top:236px;max-height:calc(100dvh - 250px)}
+body.dw-big-targets .dw-row{min-height:52px}
+body.dw-big-targets .dw-row input[type="checkbox"]{width:30px;height:30px}
+body.dw-big-targets .dw-row select{min-height:44px}
+body.dw-big-targets #dw-access-reset{min-height:48px}
+/* Reduce flashing: no toast slide/fade, gentler canvas filter (JS side). */
+body.dw-reduce-flashing #dw-access-toast{transition:none}
+#dw-battery-status{font-size:12px;opacity:.85;padding:2px 0 2px}
+body.dw-high-contrast #dw-battery-status{opacity:1}
 `;
 
 // ------------------------------------------------------- apply settings --
@@ -157,7 +189,19 @@ function applyFilter() {
   const parts = [];
   if (settings.colorblind !== "none") parts.push(`url(#dw-cb-${settings.colorblind})`);
   if (settings.highContrast) parts.push("contrast(1.35) saturate(1.25)");
+  // Photosensitivity guard: pull peak brightness/saturation down so
+  // lightning/confetti-style flashes land softer (renderer can also
+  // listen for dw:reduce-flashing to damp its own effects).
+  if (settings.reduceFlashing) parts.push("brightness(0.88) saturate(0.82)");
   game.style.filter = parts.join(" ");
+}
+
+// The quality the host should actually run: an explicit user choice is
+// always respected; only Auto is capped to Battery saver while the
+// device battery is low, and it lifts again once charging.
+function effectiveQuality() {
+  return batteryLow && settings.batterySaver && settings.quality === "auto"
+    ? "battery" : settings.quality;
 }
 
 function applyAll(source) {
@@ -168,20 +212,29 @@ function applyAll(source) {
   b.classList.toggle("dw-high-contrast", settings.highContrast);
   b.classList.toggle("dw-reduced-motion", settings.reducedMotion);
   b.classList.toggle("dw-large-hud", settings.largeHud);
-  window.__dwQuality = settings.quality;
+  b.classList.toggle("dw-left-handed", settings.leftHanded);
+  b.classList.toggle("dw-reduce-flashing", settings.reduceFlashing);
+  b.classList.toggle("dw-big-targets", settings.bigTargets);
+  b.style.setProperty("--dw-controls-side", settings.leftHanded ? "left" : "right");
+  window.__dwQuality = effectiveQuality();
+  window.__dwBatteryLow = batteryLow;
   window.__dwSensitivity = settings.sensitivity;
   document.documentElement.style.setProperty("--dw-sensitivity", String(settings.sensitivity));
   document.documentElement.style.setProperty("--dw-hud-scale", settings.largeHud ? "1.28" : "1");
   applyFilter();
   setFpsMeter(settings.fps);
-  emit("dw:access", { ...settings, source: source || "apply" });
+  emit("dw:access", { ...settings, effectiveQuality: effectiveQuality(),
+    batteryLow, source: source || "apply" });
 }
 
 function update(key, value) {
   settings[key] = value;
   save();
   applyAll(key);
-  if (key === "quality") emit("dw:quality", { quality: value });
+  if (key === "quality" || key === "batterySaver")
+    emit("dw:quality", { quality: effectiveQuality(), requested: settings.quality });
+  if (key === "reduceFlashing") emit("dw:reduce-flashing", { reduced: value });
+  if (key === "leftHanded") emit("dw:handedness", { leftHanded: value });
   if (key === "sensitivity") emit("dw:sensitivity", { value });
   if (key === "reducedMotion") emit("dw:reduced-motion", { reduced: value });
 }
@@ -194,6 +247,51 @@ function toast(msg) {
   els.toast.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2600);
+}
+
+// ------------------------------------------------- screen-reader voice --
+// Polite live region narrating the journey (zone, checkpoint, dew
+// milestones, respawn, pause/resume, finish) for screen-reader users,
+// who otherwise get no signal from the canvas. Toggleable in settings.
+let announceTimer = 0;
+function announce(msg) {
+  if (!els || !settings.announce || !msg) return;
+  // Clear first so repeating the same message is re-announced.
+  els.announcer.textContent = "";
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => { if (els) els.announcer.textContent = msg; }, 40);
+}
+
+// ------------------------------------------------------- battery guard --
+// Performance: on low battery (<=20%, not charging) Auto quality is
+// capped to Battery saver via effectiveQuality(); the drawer shows the
+// live battery state. No polling: the Battery API pushes changes.
+let batteryRefresh = null;
+function setupBattery() {
+  if (batteryRefresh) { batteryRefresh(); return; }
+  const status = (text) => { if (els) els.batteryStatus.textContent = text; };
+  if (!navigator.getBattery) { status("Battery: status not available in this browser."); return; }
+  navigator.getBattery().then((bat) => {
+    const refresh = () => {
+      const pct = Math.round(bat.level * 100);
+      const wasLow = batteryLow;
+      batteryLow = bat.level <= 0.2 && !bat.charging;
+      status(`Battery: ${pct}%${bat.charging ? " (charging)" : ""}` +
+        (batteryLow && settings.batterySaver && settings.quality === "auto"
+          ? " — quality capped to Battery saver." : "."));
+      if (batteryLow !== wasLow) {
+        applyAll("battery");
+        emit("dw:quality", { quality: effectiveQuality(), requested: settings.quality });
+        emit("dw:battery", { level: bat.level, charging: bat.charging, low: batteryLow });
+        if (batteryLow && settings.batterySaver)
+          toast(`Battery low (${pct}%) — quality eased to save power`);
+      }
+    };
+    batteryRefresh = refresh;
+    bat.addEventListener("levelchange", refresh);
+    bat.addEventListener("chargingchange", refresh);
+    refresh();
+  }).catch(() => status("Battery: status not available in this browser."));
 }
 
 // --------------------------------------------------------------- haptics --
@@ -378,6 +476,32 @@ function buildDom() {
       <input id="dw-sensitivity" type="range" min="0.5" max="2" step="0.05">
       <span class="dw-val" id="dw-sensitivity-val"></span>
     </div>
+    <div class="dw-row">
+      <label for="dw-announce">Screen-reader announcements
+        <span class="dw-note">Narrates zones, checkpoints and respawns.</span></label>
+      <input id="dw-announce" type="checkbox">
+    </div>
+    <div class="dw-row">
+      <label for="dw-lefthanded">Left-handed layout
+        <span class="dw-note">Moves this button and panel to the left.</span></label>
+      <input id="dw-lefthanded" type="checkbox">
+    </div>
+    <div class="dw-row">
+      <label for="dw-flashing">Reduce flashing
+        <span class="dw-note">Softens bright flashes and vivid effects.</span></label>
+      <input id="dw-flashing" type="checkbox">
+    </div>
+    <div class="dw-row">
+      <label for="dw-bigtargets">Larger touch targets
+        <span class="dw-note">Bigger buttons, easier to tap.</span></label>
+      <input id="dw-bigtargets" type="checkbox">
+    </div>
+    <div class="dw-row">
+      <label for="dw-batterysaver">Low-battery saver
+        <span class="dw-note">Auto quality eases off below 20% battery.</span></label>
+      <input id="dw-batterysaver" type="checkbox">
+    </div>
+    <div id="dw-battery-status">Battery: checking…</div>
     <div id="dw-gamepad-status">Gamepad: not connected — press a pad button to pair.</div>
     <button id="dw-access-reset" type="button">Reset to defaults</button>`;
 
@@ -414,7 +538,13 @@ function buildDom() {
   toastEl.setAttribute("role", "status");
   toastEl.setAttribute("aria-live", "polite");
 
-  document.body.append(btn, drawer, help, fps, toastEl);
+  const announcer = document.createElement("div");
+  announcer.id = "dw-announcer";
+  announcer.setAttribute("role", "status");
+  announcer.setAttribute("aria-live", "polite");
+  announcer.setAttribute("aria-atomic", "true");
+
+  document.body.append(btn, drawer, help, fps, toastEl, announcer);
   els = {
     btn, drawer, help, fps, toast: toastEl,
     quality: drawer.querySelector("#dw-quality"),
@@ -427,6 +557,13 @@ function buildDom() {
     sensitivity: drawer.querySelector("#dw-sensitivity"),
     sensitivityVal: drawer.querySelector("#dw-sensitivity-val"),
     padStatus: drawer.querySelector("#dw-gamepad-status"),
+    announcer,
+    announce: drawer.querySelector("#dw-announce"),
+    leftHanded: drawer.querySelector("#dw-lefthanded"),
+    flashing: drawer.querySelector("#dw-flashing"),
+    bigTargets: drawer.querySelector("#dw-bigtargets"),
+    batterySaver: drawer.querySelector("#dw-batterysaver"),
+    batteryStatus: drawer.querySelector("#dw-battery-status"),
   };
   syncControls();
   wire();
@@ -443,6 +580,11 @@ function syncControls() {
   els.fpsToggle.checked = settings.fps;
   els.sensitivity.value = String(settings.sensitivity);
   els.sensitivityVal.textContent = `${settings.sensitivity.toFixed(2)}×`;
+  els.announce.checked = settings.announce;
+  els.leftHanded.checked = settings.leftHanded;
+  els.flashing.checked = settings.reduceFlashing;
+  els.bigTargets.checked = settings.bigTargets;
+  els.batterySaver.checked = settings.batterySaver;
 }
 
 function setDrawer(open) {
@@ -497,12 +639,27 @@ function wire() {
     update("sensitivity", parseFloat(els.sensitivity.value));
     els.sensitivityVal.textContent = `${settings.sensitivity.toFixed(2)}×`;
   });
+  els.announce.addEventListener("change", () => {
+    update("announce", els.announce.checked);
+    if (els.announce.checked) announce("Screen-reader announcements on.");
+  });
+  els.leftHanded.addEventListener("change", () =>
+    update("leftHanded", els.leftHanded.checked));
+  els.flashing.addEventListener("change", () =>
+    update("reduceFlashing", els.flashing.checked));
+  els.bigTargets.addEventListener("change", () =>
+    update("bigTargets", els.bigTargets.checked));
+  els.batterySaver.addEventListener("change", () => {
+    update("batterySaver", els.batterySaver.checked);
+    setupBattery(); // refresh the status line / cap right away
+  });
   els.drawer.querySelector("#dw-access-reset").addEventListener("click", () => {
     Object.assign(settings, DEFAULTS,
       { reducedMotion: prefersReduced(), highContrast: prefersContrast() });
     save(); syncControls(); applyAll("reset");
-    emit("dw:quality", { quality: settings.quality });
+    emit("dw:quality", { quality: effectiveQuality(), requested: settings.quality });
     emit("dw:sensitivity", { value: settings.sensitivity });
+    emit("dw:reduce-flashing", { reduced: settings.reduceFlashing });
     toast("Settings reset to defaults");
   });
 
@@ -546,18 +703,44 @@ function wire() {
   // Coordinator state hook: haptics + wake lock follow the game state.
   window.addEventListener("dw:state", (e) => {
     const s = e.detail || window.__dwState || {};
+    if (typeof s.zone === "number") {
+      if (lastZone !== null && s.zone !== lastZone && s.st === 1)
+        announce(`Entered ${ZONE_NAMES[s.zone] || "a new zone"}.`);
+      lastZone = s.zone;
+    }
+    if (typeof s.dew === "number") {
+      const milestone = Math.floor(s.dew / 10) * 10;
+      if (milestone > lastDewMilestone && s.st === 1)
+        announce(`${milestone} dew drops collected.`);
+      lastDewMilestone = Math.max(lastDewMilestone, milestone);
+      if (s.dew < 10) lastDewMilestone = 0; // fresh run
+    }
     if (typeof s.chk === "number") {
-      if (lastChk !== null && s.chk !== lastChk && s.st === 1) vibrate(45); // checkpoint
+      if (lastChk !== null && s.chk !== lastChk && s.st === 1) {
+        vibrate(45); // checkpoint
+        announce(`Checkpoint ${s.chk} reached.`);
+      }
       lastChk = s.chk;
     }
     if (typeof s.resp === "number") {
-      if (lastResp !== null && s.resp > lastResp) vibrate([35, 40, 35]); // respawn
+      if (lastResp !== null && s.resp > lastResp) {
+        vibrate([35, 40, 35]); // respawn
+        announce("You dried out and respawned at the last checkpoint.");
+      }
       lastResp = s.resp;
     }
-    if (typeof s.st === "number" && s.st !== lastSt) { lastSt = s.st; onState(s.st); }
+    if (typeof s.st === "number" && s.st !== lastSt) {
+      if (s.st === 1) announce(lastSt === 3 ? "Resumed." : "Journey started. Follow the river to the sea.");
+      else if (s.st === 3) announce("Paused.");
+      lastSt = s.st; onState(s.st);
+    }
   });
-  window.addEventListener("dw:finish", () => {
+  window.addEventListener("dw:finish", (e) => {
     vibrate([80, 50, 140]);
+    const s = (e && e.detail) || window.__dwState || {};
+    announce("You reached the sea. Journey complete" +
+      (typeof s.time === "number" && s.time > 0
+        ? ` in ${Math.round(s.time)} seconds.` : "."));
     wakeWanted = false;
     releaseWakeLock();
   });
@@ -579,8 +762,10 @@ function wire() {
 
   if (window.__dwState && typeof window.__dwState.st === "number") {
     lastSt = window.__dwState.st;
+    if (typeof window.__dwState.zone === "number") lastZone = window.__dwState.zone;
     onState(lastSt);
   }
+  setupBattery();
 }
 
 // ------------------------------------------------------------------ init --
@@ -597,7 +782,7 @@ const api = {
   open: () => els && setDrawer(true),
   close: () => els && setDrawer(false),
   toggleHelp: () => els && setHelp(!els.help.classList.contains("open")),
-  toast, vibrate,
+  toast, vibrate, announce,
 };
 window.DropAccess = api;
 export default api;

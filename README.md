@@ -14,7 +14,7 @@ way home to the ocean before you dry out.**
 ![Blood](https://img.shields.io/badge/Blood-brain-8b0000)
 ![WebGL2](https://img.shields.io/badge/WebGL2-GPU%20painter-2a7fff)
 ![WebAssembly](https://img.shields.io/badge/WebAssembly-wasm-654ff0)
-![Size](https://img.shields.io/badge/game-~950%20KB-blue)
+![Size](https://img.shields.io/badge/game-~1.2%20MB-blue)
 ![Procedural](https://img.shields.io/badge/assets-100%25%20procedural-2ea44f)
 ![Tests](https://img.shields.io/badge/Blood%20tests-149%2F149-2ea44f)
 
@@ -109,8 +109,12 @@ a ground caustic.
 Drop into the river and you are carried: bobbing on the surface with a
 foam wake, stretched by the flow, moisture refilling as you ride. The
 current follows every bend, slackens in checkpoint pools, races through
-narrow rapids and surges at the beach mouth into the sea. Foam streak
-lines on the water show which way — and how fast — it is running.
+narrow rapids and surges at the beach mouth into the sea. It runs fast:
+about 4.2 m/s on the plain, 5.6 in the forest, 7.4 through the hills
+rapids and past 9 m/s at the mouth — paddle hard and you can touch
+11.5 m/s. Foam streaks, whitecaps, a V-wake and rooster-tail spray show
+which way — and how fast — it is running, and the HUD flow gauge reads
+your speed live.
 
 ### 🚧 Obstacles & hazards
 **13 moving obstacles** — rolling boulders in desert and hills, swinging
@@ -184,10 +188,10 @@ the GPU paints.**
 
 | Part | Size |
 |---|---|
-| Blood brain (`drop_world.wasm`) | ~440 KB |
-| WebGL2 renderer (`web/gl/`) | ~450 KB |
-| Page & host (`index.html`) | ~57 KB |
-| **Total game** | **~950 KB** |
+| Blood brain (`drop_world.wasm`) | ~452 KB |
+| WebGL2 renderer (`web/gl/`) | ~688 KB |
+| Page & host (`index.html`) | ~65 KB |
+| **Total game** | **~1.2 MB** |
 
 README screenshots (~450 KB) are hosted on the live site for this page only
 and are never loaded by the game.
@@ -204,6 +208,12 @@ fluid droplet, and the WebGL2 rewrite. Then **10 more agents** turned the
 journey into a race: race mode, moving obstacles, hazards, weather, terrain
 challenges, combos, power-ups, creatures, living detail and race
 feedback/audio.
+
+A second wave of **50 more improvements** (150 total, counted in
+[docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md)) sped the river up by roughly
+80% and added a flow gauge, split/PB race depth, XP levels, a weekly
+challenge, run journal, challenge tiers, photo filters, a screen-reader
+announcer, dragonflies, lily pads and synchronized fireflies.
 
 ## 🛠️ Build & run
 

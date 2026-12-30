@@ -74,8 +74,9 @@ export function createRace(canvas, opts = {}) {
         best = parsed;
     }
   } catch (e) { best = null; }
-  function saveBest(time, medal, ghost) {
+  function saveBest(time, medal, ghost, splits) {
     best = { time, medal, ghost };
+    if (Array.isArray(splits) && splits.length) best.splits = splits;
     try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); }
     catch (e) { /* private mode / quota: keep the in-memory best */ }
   }
@@ -86,10 +87,16 @@ export function createRace(canvas, opts = {}) {
   let splitPopup = null;           // {idx, delta, until}
   let recording = [], nextSampleT = 0, sawRaceStart = false;
   let finishHandled = false, finishIsBest = false;
+  // Wave-2 race depth: this run's split deltas/times (pips + PB compare)
+  // and the ghost-gap closing rate (m/s, EMA).
+  let splitDeltas = [], splitTimes = [];
+  let ghostGapPrev = null, ghostGapT = 0, ghostRate = 0;
 
   function resetRun() {
     recording = []; nextSampleT = 0; sawRaceStart = false;
     finishHandled = false; finishIsBest = false; splitPopup = null;
+    splitDeltas = []; splitTimes = [];
+    ghostGapPrev = null; ghostRate = 0;
   }
 
   // Ghost position at race time t (linear between 10 Hz samples), or null.
@@ -141,12 +148,15 @@ export function createRace(canvas, opts = {}) {
   }
 
   // -- sections -------------------------------------------------------------
-  // Race clock pill, top-left under the HUD top bar (compass owns top-right).
-  function clockPill(S, w, h, u, ghost) {
+  function clockGeom(w, h, u) {
     const margin = clamp(w / 30, 10, 28);
     const topBarH = clamp(u * 0.18, 48, 84) + clamp(h / 40, 18, 30) * 2.6;
     const pw = clamp(w * 0.44, 168, 250), ph = clamp(u * 0.13, 46, 62);
-    const cx = margin + 58 + pw / 2, y = topBarH + clamp(w / 45, 8, 16);
+    return { cx: margin + 58 + pw / 2, y: topBarH + clamp(w / 45, 8, 16), pw, ph };
+  }
+  // Race clock pill, top-left under the HUD top bar (compass owns top-right).
+  function clockPill(S, w, h, u, ghost) {
+    const { cx, y, pw, ph } = clockGeom(w, h, u);
     pill(cx, y, pw, ph, 0.97);
     const big = clamp(pw / 8.2, 19, 28), small = clamp(pw / 17, 10, 14);
     text("RACE", cx - pw / 2 + 14, y + ph * 0.34, small, 800, "#ffd166",
@@ -158,6 +168,10 @@ export function createRace(canvas, opts = {}) {
       const gapM = Math.round(ghost[1] - S[I.y]); // + = player ahead (north)
       line2 = "BEST " + formatRaceTime(best.time) + "  ·  GHOST " +
         (gapM >= 0 ? "+" : "") + gapM + "M";
+      // Closing-rate trend: ▲ gaining on the ghost, ▼ losing ground.
+      if (Math.abs(ghostRate) > 0.25)
+        line2 += (ghostRate > 0 ? "  ▲" : "  ▼") +
+          Math.abs(ghostRate).toFixed(1);
     } else if (best) {
       line2 = "BEST " + formatRaceTime(best.time) +
         "  ·  PAR " + formatRaceTime(S[I.par_time_s] || RACE_PAR_TOTAL_S, false);
@@ -165,7 +179,33 @@ export function createRace(canvas, opts = {}) {
       line2 = "PAR " + formatRaceTime(S[I.par_time_s] || RACE_PAR_TOTAL_S, false) +
         "  ·  GOLD " + formatRaceTime(RACE_MEDAL_MAX_S[3], false);
     }
-    text(line2, cx, y + ph * 0.74, small, 700, "#afe2fc", "center", 1);
+    text(line2, cx, y + ph * 0.74,
+      line2.length > 30 ? small * 0.88 : small, 700, "#afe2fc", "center", 1);
+  }
+
+  // Next-split chip under the clock: metres to the next split line and the
+  // live delta against interpolated par pace at the current position, so
+  // the player knows whether they are gaining before the split banner.
+  // Skipped when it would collide with the feedback combo pill (short
+  // landscape viewports).
+  function nextSplitChip(S, w, h, u) {
+    const split = clamp(Math.round(S[I.split_idx]), 0, 6);
+    if (split >= 6) return;
+    const { cx, y, pw, ph } = clockGeom(w, h, u);
+    const ch = clamp(u * 0.07, 26, 34), cy = y + ph + 6;
+    if (cy + ch > h * 0.40 - 8) return;
+    const nextY = RACE_SPLIT_Y[split];
+    const prevY = split === 0 ? 0 : RACE_SPLIT_Y[split - 1];
+    const prevPar = split === 0 ? 0 : RACE_SPLIT_PAR_S[split - 1];
+    const frac = clamp((prevY - S[I.y]) / (prevY - nextY), 0, 1);
+    const parAt = prevPar + frac * (RACE_SPLIT_PAR_S[split] - prevPar);
+    const live = S[I.race_time_s] - parAt;
+    const distM = Math.max(0, Math.round(S[I.y] - nextY));
+    pill(cx, cy, pw, ch, 0.94,
+      live <= 0 ? "rgba(125,255,154,0.65)" : "rgba(255,170,90,0.65)");
+    text("NEXT " + RACE_SPLIT_NAME[split] + " " + distM + "M  ·  " +
+      fmtDelta(live), cx, cy + ch / 2 + 0.5, clamp(pw / 17, 10, 14), 800,
+      live <= 0 ? "#7dff9a" : "#ffb35c", "center", 1);
   }
 
   // Vertical progress strip, left edge: spawn bottom, sea top.
@@ -184,6 +224,22 @@ export function createRace(canvas, opts = {}) {
     ctx.fillStyle = "rgba(255,209,102,0.9)";
     for (let i = 0; i < RACE_SPLIT_Y.length - 1; i++)
       ctx.fillRect(x - 5, mapY(RACE_SPLIT_Y[i]) - 1, 10, 2);
+    // Split-history pips at each segment midpoint: green = split taken
+    // ahead of par, orange = behind, hollow = still to come.
+    for (let i = 0; i < RACE_SPLIT_Y.length; i++) {
+      const prevY = i === 0 ? 0 : RACE_SPLIT_Y[i - 1];
+      const midY = mapY((prevY + RACE_SPLIT_Y[i]) / 2);
+      circle(x, midY, 4);
+      if (splitDeltas[i] !== undefined) {
+        ctx.fillStyle = splitDeltas[i] <= 0 ? "#7dff9a" : "#ffb35c";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(6,28,50,0.7)"; ctx.lineWidth = 1; ctx.stroke();
+      } else {
+        ctx.fillStyle = "rgba(10,40,66,0.85)"; ctx.fill();
+        ctx.strokeStyle = "rgba(205,238,255,0.45)"; ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
     // Sea cap.
     circle(x, yTop, 5); ctx.fillStyle = "#40d2ff"; ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 1.2; ctx.stroke();
@@ -248,7 +304,10 @@ export function createRace(canvas, opts = {}) {
     const left = (splitPopup.until - now) / 3200; // 1 -> 0
     const alpha = Math.min(clamp((1 - left) / 0.08, 0, 1), clamp(left / 0.18, 0, 1));
     const idx = splitPopup.idx, d = splitPopup.delta;
-    const pw = clamp(w * 0.72, 240, 380), ph = clamp(u * 0.15, 54, 74);
+    const pb = splitPopup.pbDelta;
+    const pw = clamp(w * 0.72, 240, 380);
+    let ph = clamp(u * 0.15, 54, 74);
+    if (pb !== null && pb !== undefined) ph += clamp(pw / 24, 11, 15) * 1.35;
     const cx = w / 2, y = h * 0.27;
     pill(cx, y, pw, ph, 0.97 * alpha,
       d <= 0 ? "rgba(125,255,154," + 0.75 * alpha + ")"
@@ -256,9 +315,15 @@ export function createRace(canvas, opts = {}) {
     const big = clamp(pw / 13, 17, 26), small = clamp(pw / 24, 11, 15);
     text("SPLIT " + (idx + 1) + "/6 · " + RACE_SPLIT_NAME[idx], cx,
       y + ph * 0.32, small, 800, "#ffd166", "center", 2, alpha);
+    const hasPb = pb !== null && pb !== undefined;
     text(fmtDelta(d) + (d <= 0 ? "  AHEAD OF PAR" : "  BEHIND PAR"), cx,
-      y + ph * 0.68, big, 800, d <= 0 ? "#7dff9a" : "#ffb35c",
-      "center", 1, alpha);
+      y + (hasPb ? ph * 0.52 : ph * 0.68), big, 800,
+      d <= 0 ? "#7dff9a" : "#ffb35c", "center", 1, alpha);
+    // Personal-best split comparison (best run's split time, persisted).
+    if (hasPb)
+      text(fmtDelta(pb) + "  VS PB SPLIT", cx,
+        y + ph - small * 0.85, small, 800,
+        pb <= 0 ? "#8cdbff" : "#ffd1a8", "center", 1.5, alpha);
   }
 
   // Medal ribbon over the HUD ending panel (drawn after hud, top centre).
@@ -345,9 +410,14 @@ export function createRace(canvas, opts = {}) {
     if (phase === 1 && raceT < 1 && prevPhase !== 1) sawRaceStart = true;
     if (split > prevSplit && prevSplit >= 0 && sawRaceStart &&
         split - prevSplit === 1 && raceT > 2 && phase !== 0) {
-      splitPopup = { idx: split - 1, delta: S[I.split_delta_s],
+      const idx = split - 1;
+      splitDeltas[idx] = S[I.split_delta_s];
+      splitTimes[idx] = raceT;
+      const pbDelta = best && Array.isArray(best.splits) &&
+        Number.isFinite(best.splits[idx]) ? raceT - best.splits[idx] : null;
+      splitPopup = { idx, delta: S[I.split_delta_s], pbDelta,
                      until: now + 3200 };
-      emit("race_split", { idx: split - 1, delta: S[I.split_delta_s] });
+      emit("race_split", { idx, delta: S[I.split_delta_s], pbDelta });
     }
     if (phase === 1 && sawRaceStart) {
       while (raceT >= nextSampleT &&
@@ -365,7 +435,7 @@ export function createRace(canvas, opts = {}) {
       // become the best/ghost (QA teleports to the ending never save).
       if (sawRaceStart && raceT >= 60 && recording.length >= 200 &&
           (!best || raceT < best.time)) {
-        saveBest(raceT, medal, recording.slice());
+        saveBest(raceT, medal, recording.slice(), splitTimes.slice());
         finishIsBest = true;
       }
       emit("race_finish", { time: raceT, medal, isBest: finishIsBest });
@@ -377,7 +447,19 @@ export function createRace(canvas, opts = {}) {
     if (state === 2 || phase === 2) { medalBanner(S, w, h, u); return; }
     // Playing (1) and paused (3): clock + strip; countdown/GO/split on top.
     const ghost = phase === 1 ? ghostAt(raceT) : null;
+    // Ghost closing rate: sample the gap a few times a second, EMA-smooth.
+    if (ghost && state === 1) {
+      const gap = ghost[1] - S[I.y], dt = raceT - ghostGapT;
+      if (ghostGapPrev !== null && dt > 0.2 && dt < 2) {
+        const inst = clamp((gap - ghostGapPrev) / dt, -3, 3);
+        ghostRate += (inst - ghostRate) * 0.35;
+        ghostGapPrev = gap; ghostGapT = raceT;
+      } else if (ghostGapPrev === null) {
+        ghostGapPrev = gap; ghostGapT = raceT;
+      }
+    } else { ghostGapPrev = null; ghostRate = 0; }
     clockPill(S, w, h, u, ghost);
+    if (phase === 1 && state === 1) nextSplitChip(S, w, h, u);
     progressStrip(S, w, h, u, ghost);
     if (state === 1 && phase === 0) countdown(S, w, h, u, now);
     else if (state === 1 && now < goUntil) goFlash(w, h, u, now);

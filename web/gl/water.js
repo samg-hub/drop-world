@@ -20,6 +20,11 @@
 // {x,y,z} object is also accepted). scene is the 40-float Blood buffer.
 // quality is 0..3 (anything else -> 2).
 //
+// Wave-2 speed-feel items 1-6 (this file): (1) true m/s ambient flow speed
+// from scene[92..95] / zone table, (2) cross-channel shear profile,
+// (3) whitecaps above 6 m/s, (4) bow wave + V-wake arms, (5) rooster-tail
+// spray while riding fast, (6) beyond-cap hero deformation up to 11.5 m/s.
+//
 // common is consumed defensively because its exact export shapes are owned by
 // another worker: riverX/river_x, terrainHeight/heightAt/height, zoneAt,
 // compileProgram(gl,vs,fs)|(vs,fs), SUN_DIR/sunDir (direction TO the sun),
@@ -290,7 +295,9 @@ const WATER_FS = /* glsl */`#version 300 es
   uniform float uQuality;
   uniform vec2 uPlayerXZ;      // droplet game x,y
   uniform float uPlayerRipple; // 0..1 strength (droplet in this water)
-  uniform float uCurrent;      // 0..1 current strength at the droplet
+  uniform float uCurrent;      // 0..1 current strength (speed / 9.2)
+  uniform float uCurrentSpeed; // wave-2 #1: current speed in m/s
+  uniform vec2 uCurrentDir;    // wave-2 #4: downstream dir, game xz
   out vec4 fragColor;
   ${GLSL_COMMON}
 
@@ -326,9 +333,14 @@ const WATER_FS = /* glsl */`#version 300 es
       float u = vData.x;            // -1..1 across (banks at |u| ~ 0.76)
       float y = vData.y;            // game y along the channel
       float au = abs(u);
-      // Flow coords: streaks stretched along the channel, scrolling north
-      // (toward the sea, -y) so the current visibly runs downhill.
-      float run = 1.0 + uCurrent * 1.5; // rapids visibly race
+      // Wave-2 #1+#2: scroll rate follows the real current speed in m/s
+      // (plain ~4.2, hills rapids ~7.4, mouth ~9.2), sheared across the
+      // channel so the deep core races while the bank edges lag, matching
+      // the Blood cross-channel profile. Streak phase speed is then
+      // ~1.55*run/0.42 m/s at the core: roughly the true water speed.
+      float core = clamp(1.0 - au * au, 0.0, 1.0);
+      float shear = 0.30 + 0.70 * core;
+      float run = (0.55 + uCurrentSpeed * 0.22) * shear;
       vec2 flow = vec2(u * 3.4, y * 0.42 + t * 1.55 * run);
       grad = waveGrad(vec2(u * 3.5, y + t * 2.6 * run), t, 0.85);
       float streak = fbm(vec2(u * 7.0, y * 0.55 + t * 2.1 * run));
@@ -359,11 +371,38 @@ const WATER_FS = /* glsl */`#version 300 es
       foam += smoothstep(0.84, 0.97, fbm(vec2(u * 5.0 + 7.0, y * 0.8 + t * 1.9 * run))) * (0.18 + 0.30 * uCurrent) * depthT;
       // Long foam streak lines mid-channel: the current's handwriting,
       // stretched downstream and scrolling toward the sea.
-      float line = fbm(vec2(u * 11.0 + 3.0, y * 0.22 + t * (1.1 + 1.6 * uCurrent)));
+      float line = fbm(vec2(u * 11.0 + 3.0, y * 0.22 + t * (0.5 + uCurrentSpeed * 0.30) * shear));
       foam += smoothstep(0.72, 0.95, line) * (0.10 + 0.28 * uCurrent) * depthT;
       foam *= 1.0 - smoothstep(0.86, 0.99, au);
       // Glitter cells racing downstream.
       sparkle = pow(hash21(floor(vec2(u * 26.0, y * 3.2 + t * 7.0 * run))), 18.0);
+      // Wave-2 #3: broken whitecaps only once the water truly rushes
+      // (>6 m/s: hills rapids and the sea mouth, never the calm plain).
+      float capAmt = smoothstep(6.0, 9.2, uCurrentSpeed);
+      if(capAmt > 0.01 && uQuality > 0.5){
+        float caps = fbm(vec2(u * 8.0 + 13.0,
+                              y * 0.9 + t * (2.6 + uCurrentSpeed * 0.35) * shear));
+        foam += capAmt * smoothstep(0.60, 0.92, caps) * 0.55 * depthT
+              * (1.0 - smoothstep(0.80, 0.97, au));
+      }
+      // Wave-2 #4: bow wave + V-wake arms trailing the droplet while it
+      // rides fast water; arms lengthen and narrow as speed rises.
+      if(uPlayerRipple > 0.01 && uCurrentSpeed > 3.0){
+        vec2 rel = vWorld.xz - uPlayerXZ;
+        float along = dot(rel, uCurrentDir);       // + downstream (ahead)
+        float lat = abs(dot(rel, vec2(-uCurrentDir.y, uCurrentDir.x)));
+        float behind = -along;
+        float wakeAmt = clamp((uCurrentSpeed - 3.0) / 6.0, 0.0, 1.0);
+        float armLat = 0.34 + behind * mix(0.42, 0.22, wakeAmt);
+        float arm = (1.0 - smoothstep(0.0, 0.16 + behind * 0.05,
+                                      abs(lat - armLat)))
+                  * smoothstep(0.0, 0.45, behind)
+                  * (1.0 - smoothstep(2.5 + uCurrentSpeed * 0.55,
+                                      4.0 + uCurrentSpeed * 0.85, behind));
+        float bow = exp(-pow((along - 0.55) * 3.0, 2.0)) * exp(-lat * lat * 2.0);
+        foam += (arm * 0.70 + bow * 0.45) * wakeAmt * uPlayerRipple;
+        grad += uCurrentDir * arm * 0.05 * wakeAmt;
+      }
       // Ripple rings around the droplet when it is in the river.
       if(uPlayerRipple > 0.01){
         float pd = length(vWorld.xz - uPlayerXZ);
@@ -756,6 +795,7 @@ const SPHERE_FS = /* glsl */`#version 300 es
 // ---- factory ----------------------------------------------------------------
 
 const TRAIL_CAP = 56;        // ribbon points
+const ZONE_CURRENT = [4.2, 4.8, 5.6, 7.4, 6.2, 6.0]; // wave-2 #1, m/s by zone
 const PARTICLE_CAP = 110;    // instanced beads (satellites + splash + absorb)
 
 export function createWater(gl, common) {
@@ -1002,6 +1042,28 @@ export function createWater(gl, common) {
 
     const speed = Math.hypot(vx, vy);
     const flow = clamp(speed / 4.6, 0, 1);
+    // Wave-2 #6: rush factor for speeds beyond the old 4.6 m/s flow cap,
+    // up to the 11.5 m/s rapids-plus-paddle ceiling.
+    const rush = clamp((speed - 4.6) / 6.9, 0, 1);
+    // Wave-2 #1: true current speed. Riding: magnitude of scene[92..93].
+    // Otherwise mirror the Blood zone table (plain 4.2, desert 4.8,
+    // forest 5.6, hills rapids 7.4, beach 6.2, sea 6.0) plus riffle and
+    // the mouth surge, so the river races correctly seen from the bank
+    // instead of the old fixed 0.25 strength.
+    const zoneIdx = clamp(Math.round(zone) || 0, 0, 5);
+    const ambientCurrent = clamp(
+      ZONE_CURRENT[zoneIdx] + 0.8 * Math.sin(py * 0.09 + 1.3)
+        + 2.0 * smooth(330, 346, -py), 2.8, 9.2);
+    const curSpeed = riding ? Math.hypot(curX, curY) : ambientCurrent;
+    let curDirX = 0, curDirZ = -1;
+    if (Math.hypot(curX, curY) > 0.05) {
+      const cl = Math.hypot(curX, curY);
+      curDirX = curX / cl; curDirZ = curY / cl;
+    } else {
+      const dxdy = (C.riverX(py + 1.5) - C.riverX(py - 1.5)) / 3;
+      const inv = 1 / Math.hypot(1, dxdy);
+      curDirX = -dxdy * inv; curDirZ = -inv;
+    }
     const inWater = groundKind === 6 || groundKind === 7 || zone === 5 || py < -352 || riding;
     const groundH = C.terrainHeight(px, py);
     const surfH = py < -348 ? Math.max(groundH, seaLevel) : groundH;
@@ -1059,13 +1121,13 @@ export function createWater(gl, common) {
     const restFlat = (!airborne && speed < 0.25) ? 0.07 : 0;
     let stretchY = 1 - walkSquash * 0.7 - landT * landT * 0.20 + airStretch
       + landT * Math.sin((0.4 - splashT) * 24) * 0.04 + breath + wob * 0.85
-      + flow * 0.05 + (riding ? curStrength * 0.07 : 0) - restFlat;
-    stretchY = clamp(stretchY, 0.70, 1.30);
+      + flow * 0.05 + rush * 0.06 + (riding ? curStrength * 0.07 : 0) - restFlat;
+    stretchY = clamp(stretchY, 0.70, 1.30 + rush * 0.08); // #6 headroom at speed
     const stretchXZ = clamp(1 / Math.sqrt(stretchY), 0.82, 1.22);
     // Flattened base sits at ~-0.70R*stretchY, so the centre tracks squash.
     const centerY = surfH + R * (0.70 * stretchY + 0.05) + jump + bob - sink;
-    const wobAmp = 0.006 + flow * 0.016 + (airborne ? 0.016 : 0) + landT * 0.035
-      + hurt * 0.02 + Math.abs(wob) * 0.05;
+    const wobAmp = 0.006 + flow * 0.016 + rush * 0.020 + (airborne ? 0.016 : 0)
+      + landT * 0.035 + hurt * 0.02 + Math.abs(wob) * 0.05;
     // Lean shears toward the player's right vector; velocity streams the tip.
     const rightX = -hy, rightZ = hx;
     const velDirX = speed > 0.05 ? vx / speed : hx, velDirZ = speed > 0.05 ? vy / speed : hy;
@@ -1137,6 +1199,24 @@ export function createWater(gl, common) {
         const by = surfH + 0.16 + Math.sin(cyc * Math.PI) * (0.30 + flow * 0.30) + jump * (1 - cyc);
         addBead(bx, by, bz, 0.055 * (1 - cyc * 0.65) * sizeScale,
           (1 - cyc) * 0.85 * flow, 1.15, hash1(i * 7.7));
+      }
+    }
+    if (riding && !airborne && curSpeed > 4.8 && quality > 0) {
+      // Wave-2 #5: rooster-tail spray kicked up behind the droplet,
+      // count/throw/height scaling with current speed (none on the
+      // plain, a plume in the rapids and at the mouth). Reuses the
+      // capped instanced bead pool: at most 26 extra beads.
+      const over = curSpeed - 4.8;
+      const n = Math.min(quality >= 2 ? 26 : 14, Math.floor(over * 6));
+      for (let i = 0; i < n; i++) {
+        const cyc = (time * (1.1 + curSpeed * 0.12) + i * 0.618) % 1;
+        const back = 0.35 + cyc * (0.8 + curSpeed * 0.22);
+        const lat = Math.sin(i * 2.39 + time * 4.2) * 0.30 * (0.3 + cyc);
+        const bx = px - curDirX * back - curDirZ * lat;
+        const bz = py - curDirZ * back + curDirX * lat;
+        const by = surfH + 0.14 + Math.sin(cyc * Math.PI) * (0.22 + over * 0.14);
+        addBead(bx, by, bz, 0.045 * (1 - cyc * 0.55) * sizeScale,
+          (1 - cyc) * 0.80, 1.30 - cyc * 0.3, hash1(i * 13.7));
       }
     }
     if (splashT > 0.01 && jump <= 0.05) {
@@ -1233,7 +1313,9 @@ export function createWater(gl, common) {
       u1f(gl, waterProg, 'uQuality', quality);
       u2f(gl, waterProg, 'uPlayerXZ', px, py);
       u1f(gl, waterProg, 'uPlayerRipple', inWater && !airborne ? 0.45 + 0.55 * Math.max(flow, curStrength) : 0);
-      u1f(gl, waterProg, 'uCurrent', riding ? curStrength : 0.25);
+      u1f(gl, waterProg, 'uCurrent', clamp(curSpeed / 9.2, 0, 1)); // #1
+      u1f(gl, waterProg, 'uCurrentSpeed', curSpeed);
+      u2f(gl, waterProg, 'uCurrentDir', curDirX, curDirZ);
       {
         // River: only the rows around the camera (plus the player's stretch).
         const yHi = Math.min(RIVER_Y0, Math.max(camZ, py) + 58);
@@ -1336,7 +1418,7 @@ export function createWater(gl, common) {
       u4f(gl, sphereProg, 'uDeform', wobAmp, clamp(lean, -0.85, 0.85), stretchY, stretchXZ);
       u3f(gl, sphereProg, 'uLeanDir', rightX, 0, rightZ);
       u3f(gl, sphereProg, 'uVelDir', -velDirX, 0, -velDirZ); // tip streams backward
-      u1f(gl, sphereProg, 'uFlow', flow);
+      u1f(gl, sphereProg, 'uFlow', flow + rush * 0.55); // #6 elongation/tip-stream past the old cap
       u1f(gl, sphereProg, 'uWalk', walk);
       gl.bindVertexArray(heroVAO.vao);
       gl.enable(gl.CULL_FACE);

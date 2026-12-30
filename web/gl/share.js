@@ -56,8 +56,22 @@
       return String(window.location.href).split(/[?#]/)[0];
     }
   }
+  // Wave 2: tiered challenge difficulty. The chosen tier scales the
+  // target everywhere (link, code, texts, card) and persists locally.
+  var TIERS = [
+    { id: "gentle", name: "Gentle", factor: 1.15 },
+    { id: "even", name: "Even", factor: 1 },
+    { id: "spicy", name: "Spicy", factor: 0.9 }
+  ];
+  function currentTier() {
+    for (var i = 0; i < TIERS.length; i++) {
+      if (TIERS[i].id === state.tier) return TIERS[i];
+    }
+    return TIERS[1];
+  }
   function challengeSeconds() {
-    return state.best || state.last || PAR_SECONDS;
+    var base = state.best || state.last || PAR_SECONDS;
+    return Math.round(base * currentTier().factor * 10) / 10;
   }
   function challengeUrl() {
     var sec = Math.round(challengeSeconds() * 10) / 10;
@@ -67,8 +81,15 @@
   // ------------------------------------------------------------ meta / state
   var state = {
     best: null, last: null, streak: null, medalName: null,
-    challenge: null, challengeFrom: null, finishedThisSession: false
+    challenge: null, challengeFrom: null, finishedThisSession: false,
+    tier: "even"
   };
+  try {
+    var savedTier = window.localStorage.getItem("dw_share_tier_v1");
+    if (savedTier === "gentle" || savedTier === "even" || savedTier === "spicy") {
+      state.tier = savedTier;
+    }
+  } catch (e) { /* private mode: default tier */ }
 
   function pickNum(obj, keys, depth) {
     if (!obj || typeof obj !== "object" || depth > 3) return null;
@@ -184,15 +205,41 @@
   }
   // Short copyable code (QR-like fallback): encodes the challenge target
   // plus a checksum so a friend can read/type it anywhere.
-  function shareCode() {
-    var sec = Math.round(challengeSeconds() * 10);
-    var body = sec.toString(36).toUpperCase();
-    while (body.length < 4) body = "0" + body;
+  function codeChecksum(body) {
     var sum = 0, seed = "DW" + body + baseUrl();
     for (var i = 0; i < seed.length; i++) sum = (sum * 31 + seed.charCodeAt(i)) >>> 0;
     var check = (sum % 1296).toString(36).toUpperCase();
     while (check.length < 2) check = "0" + check;
-    return "DW-" + body + "-" + check;
+    return check;
+  }
+  function shareCode() {
+    var sec = Math.round(challengeSeconds() * 10);
+    var body = sec.toString(36).toUpperCase();
+    while (body.length < 4) body = "0" + body;
+    return "DW-" + body + "-" + codeChecksum(body);
+  }
+  // Wave 2: decode a pasted share code back into a live challenge.
+  // Returns the target seconds, or null when malformed / bad checksum.
+  function decodeShareCode(raw) {
+    var m = /DW-([0-9A-Z]{4,})-([0-9A-Z]{2})/.exec(
+      String(raw || "").toUpperCase());
+    if (!m) return null;
+    if (codeChecksum(m[1]) !== m[2]) return null;
+    var sec = parseInt(m[1], 36) / 10;
+    return (sec >= 20 && sec <= 3600) ? sec : null;
+  }
+  // Wave 2: Markdown snippet for Discord, forums and READMEs.
+  function markdownText() {
+    var lines = ["**" + GAME_TITLE + "** \uD83D\uDCA7", "> " + resultLine()];
+    var facts = [];
+    if (state.best) facts.push("Best **" + fmtTime(state.best) + "**");
+    if (state.last) facts.push("Last run **" + fmtTime(state.last) + "**");
+    if (state.streak) facts.push("\uD83D\uDD25 " + state.streak + "-day streak");
+    facts.push(currentTier().name + " challenge");
+    lines.push("- " + facts.join(" \u00B7 "));
+    lines.push("[Beat " + fmtTime(challengeSeconds()) + "](" +
+      challengeUrl() + ")");
+    return lines.join("\n");
   }
 
   // ------------------------------------------------------------------- CSS
@@ -293,6 +340,29 @@
     ".dw-share-code button{flex:none;border:1px solid rgba(255,255,255,.55);cursor:pointer;",
     "background:rgba(255,255,255,.18);color:#fff;border-radius:999px;font-family:inherit;",
     "font-size:12.5px;font-weight:700;padding:8px 13px;min-height:38px;touch-action:manipulation}",
+    ".dw-share-tiers{grid-column:1/-1;display:flex;gap:6px;padding:5px;border-radius:15px;",
+    "background:rgba(4,24,44,.38);border:1px solid rgba(255,255,255,.22)}",
+    ".dw-share-tier{flex:1;border:0;border-radius:11px;cursor:pointer;color:#fff;",
+    "background:transparent;font-family:inherit;font-size:12.5px;font-weight:700;",
+    "padding:8px 2px;min-height:40px;touch-action:manipulation;line-height:1.3}",
+    ".dw-share-tier small{display:block;font-size:11px;font-weight:600;opacity:.85}",
+    ".dw-share-tier[aria-pressed='true']{background:linear-gradient(145deg,",
+    "rgba(140,219,255,.85),rgba(24,116,214,.8));box-shadow:0 3px 10px rgba(4,28,24,.35)}",
+    ".dw-share-tier:focus-visible,.dw-share-codein input:focus-visible,",
+    ".dw-share-codein button:focus-visible{outline:3px solid #ffd166;outline-offset:2px}",
+    ".dw-share-codein{display:flex;gap:8px;margin-top:10px}",
+    ".dw-share-codein input{flex:1;min-width:0;box-sizing:border-box;border-radius:13px;",
+    "border:1px solid rgba(190,230,255,.5);background:rgba(4,24,44,.5);color:#fff;",
+    "font:700 14px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em;",
+    "padding:10px 12px;text-transform:uppercase}",
+    ".dw-share-codein input::placeholder{color:rgba(255,255,255,.55);",
+    "text-transform:none;letter-spacing:0;font-family:inherit;font-weight:600}",
+    ".dw-share-codein button{flex:none;border:1px solid rgba(255,255,255,.55);cursor:pointer;",
+    "background:linear-gradient(145deg,rgba(140,219,255,.8),rgba(24,116,214,.75));color:#fff;",
+    "border-radius:13px;font-family:inherit;font-size:13px;font-weight:800;",
+    "padding:10px 16px;min-height:44px;touch-action:manipulation}",
+    ".dw-share-offline{font-size:12px;line-height:1.5;margin-top:10px;text-align:center;",
+    "opacity:.92;font-weight:600}",
     ".dw-share-status{min-height:18px;font-size:12.5px;text-align:center;margin-top:11px;",
     "color:#bfeaff;font-weight:600}",
     ".dw-share-toast{position:fixed;z-index:19;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));",
@@ -411,6 +481,26 @@
         "Challenge copied - beat " + fmtTime(challengeSeconds()) + "!");
     });
     grid.appendChild(els.challengeBtn);
+    // Wave 2: challenge difficulty tiers (Gentle / Even / Spicy).
+    var tierRow = el("div", "dw-share-tiers");
+    tierRow.setAttribute("role", "group");
+    tierRow.setAttribute("aria-label", "Challenge difficulty");
+    els.tierBtns = TIERS.map(function (tier) {
+      var b = el("button", "dw-share-tier");
+      b.type = "button";
+      b.setAttribute("aria-pressed", tier.id === state.tier ? "true" : "false");
+      b.addEventListener("click", function () {
+        state.tier = tier.id;
+        try { window.localStorage.setItem("dw_share_tier_v1", tier.id); }
+        catch (e) { /* private mode */ }
+        refresh();
+        setStatus(tier.name + " challenge: beat " +
+          fmtTime(challengeSeconds()) + ".");
+      });
+      tierRow.appendChild(b);
+      return b;
+    });
+    grid.appendChild(tierRow);
     grid.appendChild(item("Download share card", "", downloadCard));
     els.cardShareBtn = item("Share card image", "", shareCardImage);
     grid.appendChild(els.cardShareBtn);
@@ -423,12 +513,21 @@
         : "Daily result copied!");
     });
     grid.appendChild(els.dailyBtn);
+    // Wave 2: Markdown snippet + email intent.
+    grid.appendChild(item("Copy Markdown", "", function () {
+      copyText(markdownText(), "Markdown copied - paste it anywhere!");
+    }));
+    grid.appendChild(item("Share by email", "", emailShare));
     els.installBtn = item("Install app", "wide", installApp);
     grid.appendChild(els.installBtn);
     panel.appendChild(grid);
 
     els.installNote = el("div", "dw-share-note");
     panel.appendChild(els.installNote);
+    // Wave 2: live offline-readiness indicator under the install button.
+    els.offlineNote = el("div", "dw-share-offline", "");
+    els.offlineNote.setAttribute("aria-live", "polite");
+    panel.appendChild(els.offlineNote);
 
     // QR-like fallback: decorative code pattern + copyable short text code.
     var codeBox = el("div", "dw-share-code");
@@ -451,6 +550,24 @@
     codeBox.appendChild(codeTxt);
     codeBox.appendChild(codeCopy);
     panel.appendChild(codeBox);
+
+    // Wave 2: paste a friend's share code to accept their challenge.
+    var codeIn = el("div", "dw-share-codein");
+    els.codeInput = document.createElement("input");
+    els.codeInput.type = "text";
+    els.codeInput.placeholder = "Got a code? Paste DW-XXXX-XX";
+    els.codeInput.setAttribute("aria-label", "Paste a share code");
+    els.codeInput.setAttribute("autocomplete", "off");
+    els.codeInput.setAttribute("spellcheck", "false");
+    var applyBtn = el("button", null, "Accept");
+    applyBtn.type = "button";
+    applyBtn.addEventListener("click", applyShareCode);
+    els.codeInput.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); applyShareCode(); }
+    });
+    codeIn.appendChild(els.codeInput);
+    codeIn.appendChild(applyBtn);
+    panel.appendChild(codeIn);
 
     els.status = el("div", "dw-share-status");
     els.status.setAttribute("aria-live", "polite");
@@ -536,7 +653,20 @@
     els.codeSub.textContent = "Beat " + fmtTime(challengeSeconds()) +
       " - type or paste this code anywhere.";
     drawCodePattern();
+    if (els.tierBtns) {
+      var base = state.best || state.last || PAR_SECONDS;
+      els.tierBtns.forEach(function (b, i) {
+        b.innerHTML = "";
+        b.appendChild(document.createTextNode(TIERS[i].name));
+        var small = el("small", null,
+          "beat " + fmtTime(Math.round(base * TIERS[i].factor * 10) / 10));
+        b.appendChild(small);
+        b.setAttribute("aria-pressed",
+          TIERS[i].id === state.tier ? "true" : "false");
+      });
+    }
     updateInstallBtn();
+    updateOfflineStatus();
     els.btn.classList.toggle("has-badge",
       !!(state.challenge && !state.finishedThisSession));
   }
@@ -589,6 +719,74 @@
     if (!win) copyText(text + " " + url, "Popup blocked - share text copied!");
     else setStatus("Opening " +
       (net === "x" ? "X" : net === "whatsapp" ? "WhatsApp" : "Telegram") + "\u2026");
+  }
+
+  // Wave 2: email intent (subject + body pre-filled, player's mail app).
+  function emailShare() {
+    var href = "mailto:?subject=" +
+      encodeURIComponent(GAME_TITLE + " - beat " +
+        fmtTime(challengeSeconds()) + "!") +
+      "&body=" + encodeURIComponent(shareText() + "\n\n" + challengeUrl());
+    setStatus("Opening your mail app\u2026");
+    window.location.href = href;
+  }
+
+  // Wave 2: accept a pasted share code as the live challenge target.
+  function applyShareCode() {
+    var sec = decodeShareCode(els.codeInput.value);
+    if (!sec) {
+      setStatus("That code did not check out - copy it exactly and retry.");
+      els.codeInput.focus();
+      els.codeInput.select();
+      return;
+    }
+    state.challenge = sec;
+    state.challengeFrom = "code";
+    state.finishedThisSession = false;
+    try {
+      window.sessionStorage.removeItem("dw_share_banner_dismissed");
+      var u = new URL(window.location.href);
+      u.searchParams.set("challenge", String(sec));
+      u.searchParams.set("from", "code");
+      window.history.replaceState(null, "", u.toString());
+    } catch (e) { /* banner still shows without the URL update */ }
+    els.codeInput.value = "";
+    showChallengeBanner();
+    refresh();
+    setStatus("Challenge accepted - beat " + fmtTime(sec) + ". Good luck!");
+    toast("Challenge accepted: beat " + fmtTime(sec) + "!");
+  }
+
+  // Wave 2: tell the player whether offline play is actually ready,
+  // based on the service worker controlling this page + its caches.
+  var offlineToken = 0;
+  function updateOfflineStatus() {
+    if (!els.offlineNote) return;
+    var token = ++offlineToken;
+    function show(msg) {
+      if (token === offlineToken && els.offlineNote) {
+        els.offlineNote.textContent = msg;
+      }
+    }
+    if (!("serviceWorker" in navigator)) {
+      show("Offline play is not supported in this browser.");
+      return;
+    }
+    if (!navigator.serviceWorker.controller) {
+      show("\u23F3 Preparing offline play - keep this tab open a moment.");
+      return;
+    }
+    if (window.caches && caches.keys) {
+      caches.keys().then(function (keys) {
+        show(keys.length
+          ? "\u2713 Offline ready - the journey works without a connection."
+          : "\u23F3 Preparing offline play - keep this tab open a moment.");
+      }, function () {
+        show("\u2713 Offline ready - the journey works without a connection.");
+      });
+    } else {
+      show("\u2713 Offline ready - the journey works without a connection.");
+    }
   }
 
   // ------------------------------------------------------ share-card image
@@ -955,7 +1153,9 @@
     if (dismissed) return;
     var who = state.challengeFrom === "best"
       ? "A friend's best is"
-      : "Challenge target:";
+      : state.challengeFrom === "code"
+        ? "A friend's share code says:"
+        : "Challenge target:";
     els.bannerTxt.innerHTML = "";
     var b = el("b", null, "Beat " + fmtTime(state.challenge) + "!");
     els.bannerTxt.appendChild(b);
@@ -1027,6 +1227,10 @@
     window.addEventListener("storage", function (ev) {
       if (ev.key === "dw_meta_v1") refresh();
     });
+    if ("serviceWorker" in navigator && navigator.serviceWorker.addEventListener) {
+      navigator.serviceWorker.addEventListener("controllerchange",
+        updateOfflineStatus);
+    }
     document.addEventListener("keydown", function (ev) {
       if (!sheetOpen()) return;
       if (ev.key === "Escape") {
@@ -1055,6 +1259,8 @@
       dailyText: dailyText,
       challengeUrl: challengeUrl,
       shareCode: shareCode,
+      decodeShareCode: decodeShareCode,
+      markdownText: markdownText,
       state: state
     };
   }

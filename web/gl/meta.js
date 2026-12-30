@@ -28,6 +28,8 @@
 //                         | "bronze" | "none" | 3 | 2 | 1 | 0 (derived from
 //                         sec when omitted). Returns the leaderboard entry.
 //   toast(msg, icon?)  -> glass toast, top centre
+//   level() / weekly() / form() -> XP level, weekly challenge, form guide
+//   exportCode() / importCode(code) -> portable progress save code
 //   open(tab?) / close() / checkAchievements() / daily()  (extras)
 //
 // Run timing: elapsed is measured from the st 0->1 transition to the
@@ -44,7 +46,10 @@
 //             cleanFinish, playDays[], lastRunAt},
 //     achievements: {id: unlockedAtMs},
 //     leaderboard: [{sec, medal, date, at}]  (top 10, fastest first),
-//     daily: {date, done, streak, lastDone, bestSec, bestDew} }
+//     daily: {date, done, streak, lastDone, bestSec, bestDew},
+//     name, seenLevel, weekly{key,finishes,dew,bestSec,done}, weeklyDone,
+//     history[] (last 20 finishes), zoneVisits[6], zoneFirstAt[6],
+//     targetSec, targetHits, bestImprovement, lastPbDelta, playSeconds }
 
 (function () {
   "use strict";
@@ -233,6 +238,12 @@
       achievements: {}, leaderboard: [],
       daily: { date: "", done: false, streak: 0, lastDone: "",
                bestSec: null, bestDew: 0 },
+      name: "Little Drop", seenLevel: 0,
+      weekly: { key: "", finishes: 0, dew: 0, bestSec: null, done: false },
+      weeklyDone: 0, history: [],
+      zoneVisits: [0, 0, 0, 0, 0, 0], zoneFirstAt: [0, 0, 0, 0, 0, 0],
+      targetSec: null, targetHits: 0, bestImprovement: 0,
+      lastPbDelta: null, playSeconds: 0,
     };
   }
   function sanitize(raw) {
@@ -278,6 +289,43 @@
     d.daily.bestSec = (dy.bestSec != null && num(dy.bestSec) > 0)
       ? num(dy.bestSec) : null;
     d.daily.bestDew = Math.max(0, Math.round(num(dy.bestDew)));
+    if (typeof raw.name === "string" && raw.name.trim())
+      d.name = raw.name.trim().slice(0, 24);
+    d.seenLevel = Math.max(0, Math.round(num(raw.seenLevel)));
+    var wk = raw.weekly || {};
+    d.weekly.key = typeof wk.key === "string" ? wk.key.slice(0, 12) : "";
+    d.weekly.finishes = Math.max(0, Math.round(num(wk.finishes)));
+    d.weekly.dew = Math.max(0, Math.round(num(wk.dew)));
+    d.weekly.bestSec = (wk.bestSec != null && num(wk.bestSec) > 0)
+      ? num(wk.bestSec) : null;
+    d.weekly.done = !!wk.done;
+    d.weeklyDone = Math.max(0, Math.round(num(raw.weeklyDone)));
+    if (Array.isArray(raw.history))
+      d.history = raw.history.filter(function (e) {
+        return e && num(e.sec) > 0;
+      }).map(function (e) {
+        var medal = normMedal(e.medal, num(e.sec));
+        var dew = Math.max(0, Math.round(num(e.dew)));
+        var resp = Math.max(0, Math.round(num(e.respawns)));
+        return { sec: num(e.sec), medal: medal, dew: dew, respawns: resp,
+                 grade: ["S","A","B","C","D"].indexOf(e.grade) >= 0
+                   ? e.grade : gradeFor(medal, dew, resp),
+                 date: typeof e.date === "string" ? e.date.slice(0, 10) : "",
+                 at: num(e.at) };
+      }).slice(-20);
+    if (Array.isArray(raw.zoneVisits))
+      d.zoneVisits = d.zoneVisits.map(function (_, i) {
+        return Math.max(0, Math.round(num(raw.zoneVisits[i]))); });
+    if (Array.isArray(raw.zoneFirstAt))
+      d.zoneFirstAt = d.zoneFirstAt.map(function (_, i) {
+        return Math.max(0, num(raw.zoneFirstAt[i])); });
+    d.targetSec = (raw.targetSec != null && num(raw.targetSec) > 0)
+      ? num(raw.targetSec) : null;
+    d.targetHits = Math.max(0, Math.round(num(raw.targetHits)));
+    d.bestImprovement = Math.max(0, num(raw.bestImprovement));
+    d.lastPbDelta = (raw.lastPbDelta != null && isFinite(num(raw.lastPbDelta, NaN)))
+      ? num(raw.lastPbDelta) : null;
+    d.playSeconds = Math.max(0, Math.round(num(raw.playSeconds)));
     if (!SKINS.some(function (sk) { return sk.id === d.skin; }))
       d.skin = "classic";
     return d;
@@ -288,6 +336,8 @@
     if (rawStored) data = sanitize(JSON.parse(rawStored));
   } catch (e) { /* private mode / corrupt: keep defaults */ }
 
+  try { if (!data.seenLevel) data.seenLevel = levelInfo(xpFor(data)).level; }
+  catch (e) { /* level toast baseline is best-effort */ }
   function save(next) {
     if (next && typeof next === "object") {
       data = sanitize(next);
@@ -324,6 +374,153 @@
              bestDew: data.daily.date === t ? data.daily.bestDew : 0 };
   }
 
+
+  // ---- wave 2: XP levels, weekly challenge, journal analytics -------------
+  var TITLES = ["Puddle Pupil", "Dew Gatherer", "River Runner",
+    "Current Rider", "Hill Hopper", "Salt-Air Seeker", "Sea Dreamer",
+    "Ocean Soul", "Tide Whisperer", "Legend of the River"];
+  function xpFor(d) {
+    return d.stats.runs * 10 + d.stats.finishes * 100 +
+      d.stats.totalDew * 2 + achCount(d) * 40 +
+      Math.max(0, d.bestZone + 1) * 30 + d.stats.playDays.length * 15 +
+      (d.weeklyDone || 0) * 150;
+  }
+  function levelInfo(xp) {
+    xp = Math.max(0, Math.round(num(xp)));
+    var level = 1;
+    while (75 * (level + 1) * level <= xp) level += 1;
+    var floorXp = 75 * level * (level - 1);
+    var nextXp = 75 * (level + 1) * level;
+    return { xp: xp, level: level,
+             title: TITLES[Math.min(level - 1, TITLES.length - 1)],
+             floorXp: floorXp, nextXp: nextXp,
+             pct: clamp((xp - floorXp) / (nextXp - floorXp) * 100, 0, 100) };
+  }
+  function checkLevel(silent) {
+    try {
+      var info = levelInfo(xpFor(data));
+      if (data.seenLevel && info.level > data.seenLevel && !silent)
+        toast("Level up! Level " + info.level + " — " + info.title +
+              ". Well done, " + data.name + "!", "⭐");
+      if (info.level !== data.seenLevel) { data.seenLevel = info.level; save(); }
+      return info;
+    } catch (e) { return levelInfo(0); }
+  }
+  function isoWeekKey(d) {
+    var date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    var day = date.getUTCDay() || 7;
+    date.setUTCDate(date.getUTCDate() + 4 - day);
+    var yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+    var week = Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+    return date.getUTCFullYear() + "-W" + pad2(week);
+  }
+  function weeklyFor(key) {
+    var h = 2166136261;
+    for (var i = 0; i < key.length; i++) {
+      h ^= key.charCodeAt(i); h = Math.imul(h, 16777619);
+    }
+    h = h >>> 0;
+    var type = h % 3;
+    if (type === 0) return { key: key, type: "finishes",
+      target: 3 + ((h >>> 2) % 3),
+      label: "Finish " + (3 + ((h >>> 2) % 3)) + " journeys this week" };
+    if (type === 1) return { key: key, type: "dew",
+      target: 60 + 15 * ((h >>> 2) % 5),
+      label: "Collect " + (60 + 15 * ((h >>> 2) % 5)) +
+             " dew in finished journeys this week" };
+    var secs = [360, 330, 300][(h >>> 2) % 3];
+    return { key: key, type: "speed", target: secs,
+      label: "Finish in " + fmtClock(secs) + " or faster this week" };
+  }
+  function ensureWeekly() {
+    var key = isoWeekKey(new Date());
+    if (data.weekly.key !== key) {
+      data.weekly = { key: key, finishes: 0, dew: 0, bestSec: null,
+                      done: false };
+      save();
+    }
+    return weeklyFor(key);
+  }
+  function weeklyProgress() {
+    var c = ensureWeekly(), w = data.weekly, value, pct, text;
+    if (c.type === "finishes") {
+      value = w.finishes; pct = value / c.target * 100;
+      text = value + " / " + c.target + " finishes";
+    } else if (c.type === "dew") {
+      value = w.dew; pct = value / c.target * 100;
+      text = value + " / " + c.target + " dew";
+    } else {
+      value = w.bestSec;
+      pct = w.bestSec ? c.target / w.bestSec * 100 : 0;
+      text = w.bestSec ? "Best this week: " + fmtTime(w.bestSec)
+                       : "No finish yet this week";
+    }
+    return { challenge: c, done: !!w.done, value: value,
+             pct: clamp(pct, 0, 100), text: text };
+  }
+  function checkWeekly(silent) {
+    try {
+      var p = weeklyProgress();
+      if (p.done || p.pct < 100) return false;
+      data.weekly.done = true;
+      data.weeklyDone += 1;
+      save();
+      if (!silent)
+        toast("Weekly challenge complete! +150 XP — " + p.challenge.label,
+              "🗓️");
+      return true;
+    } catch (e) { return false; }
+  }
+  function gradeFor(medal, dew, respawns) {
+    var pts = { gold: 40, silver: 30, bronze: 20, none: 10 }[medal] || 10;
+    pts += Math.min(Math.max(0, num(dew)), 30);
+    pts += respawns === 0 ? 20 : respawns <= 2 ? 10 : 0;
+    return pts >= 75 ? "S" : pts >= 60 ? "A" : pts >= 45 ? "B"
+         : pts >= 30 ? "C" : "D";
+  }
+  function formGuide() {
+    var h = data.history.slice(-5);
+    if (!h.length) return null;
+    var avg = h.reduce(function (a, e) { return a + e.sec; }, 0) / h.length;
+    var variance = h.reduce(function (a, e) {
+      return a + (e.sec - avg) * (e.sec - avg); }, 0) / h.length;
+    var spread = avg > 0 ? Math.sqrt(variance) / avg : 0;
+    return { count: h.length, avg: avg,
+             best: Math.min.apply(null, h.map(function (e) { return e.sec; })),
+             trend: h.length > 1 ? h[0].sec - h[h.length - 1].sec : 0,
+             consistency: spread < 0.08 ? "Very steady"
+               : spread < 0.18 ? "Steady" : "Adventurous" };
+  }
+  function fmtDuration(sec) {
+    sec = Math.max(0, Math.round(num(sec)));
+    if (sec < 3600) return Math.floor(sec / 60) + "m";
+    return Math.floor(sec / 3600) + "h " +
+           pad2(Math.floor(sec % 3600 / 60)) + "m";
+  }
+  function masteryStars(i) {
+    var v = data.zoneVisits[i] || 0;
+    var stars = v >= 6 ? 3 : v >= 3 ? 2 : v >= 1 ? 1 : 0;
+    return "★★★".slice(0, stars) + "☆☆☆".slice(0, 3 - stars);
+  }
+  function exportCode() {
+    try {
+      return "DW1." + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+    } catch (e) { return ""; }
+  }
+  function importCode(code) {
+    try {
+      code = String(code || "").trim();
+      if (code.indexOf("DW1.") !== 0) return false;
+      var parsed = JSON.parse(decodeURIComponent(escape(atob(code.slice(4)))));
+      if (!parsed || typeof parsed !== "object" || !parsed.stats) return false;
+      data = sanitize(parsed);
+      data.seenLevel = levelInfo(xpFor(data)).level;
+      save(); applySkin(); updateBadge();
+      if (ui.open) render();
+      return true;
+    } catch (e) { return false; }
+  }
+
   // ---- achievements / skins -------------------------------------------------
   function skinById(id) {
     for (var i = 0; i < SKINS.length; i++)
@@ -357,6 +554,7 @@
       toast("Achievement unlocked: " + (ach ? ach.name : id),
             ach ? ach.icon : "🏅");
     checkSkins(opts && opts.silent);
+    checkLevel(opts && opts.silent);
     updateBadge();
     if (ui.open) render();
     return true;
@@ -387,6 +585,8 @@
     sec = num(sec);
     if (!(sec > 0) || sec > 7200) return null;
     opts = opts || {};
+    var prevBest = data.stats.bestTime;
+    var pbGain = 0, targetHit = false;
     var entry = { sec: Math.round(sec * 10) / 10,
                   medal: normMedal(medal, sec),
                   date: today(), at: Date.now() };
@@ -401,6 +601,26 @@
       opts.dew != null ? opts.dew
         : (lastState ? lastState.dew : 0))));
     if (dewRun > data.stats.bestRunDew) data.stats.bestRunDew = dewRun;
+    var respRun = Math.max(0, Math.round(num(opts.respawns)));
+    data.history.push({ sec: entry.sec, medal: entry.medal, dew: dewRun,
+      respawns: respRun, grade: gradeFor(entry.medal, dewRun, respRun),
+      date: entry.date, at: entry.at });
+    if (data.history.length > 20) data.history = data.history.slice(-20);
+    ensureWeekly();
+    data.weekly.finishes += 1;
+    data.weekly.dew += dewRun;
+    if (data.weekly.bestSec == null || entry.sec < data.weekly.bestSec)
+      data.weekly.bestSec = entry.sec;
+    if (prevBest != null) {
+      data.lastPbDelta = Math.round((entry.sec - prevBest) * 10) / 10;
+      if (entry.sec < prevBest) {
+        pbGain = Math.round((prevBest - entry.sec) * 10) / 10;
+        if (pbGain > data.bestImprovement) data.bestImprovement = pbGain;
+      }
+    } else data.lastPbDelta = null;
+    if (data.targetSec != null && entry.sec <= data.targetSec) {
+      data.targetHits += 1; targetHit = true;
+    }
     // Daily challenge: finish today within target time + dew goal.
     var t = today(), challenge = dailyFor(t);
     if (data.daily.date !== t) {
@@ -423,7 +643,14 @@
     if (dailyJustDone)
       toast("Daily challenge complete! Streak: " + data.daily.streak +
             (data.daily.streak === 1 ? " day" : " days"), "📅");
+    if (pbGain > 0)
+      toast("New personal best — " + fmtTime(pbGain) + " faster!", "🚀");
+    if (targetHit)
+      toast("Target pledge beaten: " + fmtClock(data.targetSec) +
+            " (hit " + data.targetHits + "x)", "🎯");
+    checkWeekly(false);
     checkAchievements(false);
+    checkLevel(false);
     updateBadge();
     if (ui.open) render();
     return entry;
@@ -431,6 +658,7 @@
 
   // ---- live state tracking ---------------------------------------------------
   var lastState = null, prevSt = null, prevDew = null, prevResp = null;
+  var prevZone = null;
   var run = null; // {sawStart, activeMs, lastResume, dewPeak, respStart}
   function markPlayDay() {
     var t = today();
@@ -465,8 +693,11 @@
       // but record no time.
       data.stats.finishes += 1;
       data.stats.lastRunAt = Date.now();
+      ensureWeekly(); data.weekly.finishes += 1;
       save();
+      checkWeekly(false);
       checkAchievements(false);
+      checkLevel(false);
     }
     updateBadge();
   }
@@ -483,6 +714,12 @@
                   time: num(s.time) };
     if (st === 1 && markPlayDay()) dirty = true;
     if (zone > data.bestZone) { data.bestZone = zone; dirty = true; }
+    if (zone >= 0 && (st === 1 || st === 2) &&
+        (zone !== prevZone || ((prevSt === 0 || prevSt === 2) && st === 1))) {
+      data.zoneVisits[zone] += 1;
+      if (!data.zoneFirstAt[zone]) data.zoneFirstAt[zone] = Date.now();
+      dirty = true;
+    }
     if (prevDew != null && dew > prevDew && (st === 1 || st === 2)) {
       data.stats.totalDew += dew - prevDew; dirty = true;
     }
@@ -513,8 +750,9 @@
       run.lastResume = Date.now();
     if (dirty) save();
     if (st === 2 && prevSt !== 2) finishRun(lastState);
-    prevSt = st; prevDew = dew; prevResp = resp;
+    prevSt = st; prevDew = dew; prevResp = resp; prevZone = zone;
     checkAchievements(false);
+    checkLevel(false);
     updateBadge();
   }
 
@@ -647,6 +885,21 @@
     "border:1px solid rgba(190,230,255,.55);background:rgba(255,255,255,.14);",
     "font:700 15px system-ui,sans-serif;touch-action:manipulation}",
     ".dwm-tut-btns .primary{background:linear-gradient(145deg,rgba(140,219,255,.8),rgba(24,116,214,.75))}",
+    ".dwm-input,.dwm-textarea{width:100%;box-sizing:border-box;border-radius:12px;padding:11px 12px;",
+    "border:1px solid rgba(190,230,255,.55);background:rgba(6,30,52,.55);color:#fff;",
+    "font:600 14px system-ui,sans-serif;margin:6px 0}",
+    ".dwm-textarea{font:500 11px ui-monospace,monospace;word-break:break-all;resize:vertical}",
+    ".dwm-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:10px 0 4px}",
+    ".dwm-cal i{font-style:normal;text-align:center;font-size:11.5px;font-weight:700;padding:6px 0;",
+    "border-radius:8px;background:rgba(255,255,255,.10);opacity:.55}",
+    ".dwm-cal i.played{background:linear-gradient(145deg,rgba(140,219,255,.75),rgba(24,116,214,.7));opacity:1}",
+    ".dwm-cal i.today{outline:2px solid #ffd166;outline-offset:-2px;opacity:1}",
+    ".dwm-grade{display:inline-block;min-width:26px;text-align:center;font-weight:900;",
+    "padding:3px 6px;border-radius:8px;background:rgba(255,209,102,.85);color:#4a3200;text-shadow:none}",
+    ".dwm-stars{color:#ffd166;letter-spacing:2px;font-size:12px}",
+    ".dwm-presets{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}",
+    ".dwm-presets button{flex:1;min-width:86px;padding:10px 6px;border-radius:12px;cursor:pointer;color:#fff;",
+    "border:1px solid rgba(190,230,255,.5);background:rgba(255,255,255,.12);font:700 13px system-ui,sans-serif}",
     "@media (pointer:coarse){.dwm-panel,.dwm-tut{-webkit-backdrop-filter:none;backdrop-filter:none;",
     "background:linear-gradient(160deg,rgba(30,70,105,.96),rgba(8,30,52,.97))}}",
     "@media (max-width:480px){.dwm-body{padding:6px 14px 18px}",
@@ -702,12 +955,21 @@
     return '<div class="dwm-bar"><i style="width:' +
       clamp(Math.round(pct), 0, 100) + '%"></i></div>';
   }
+  function xpHtml() {
+    var info = levelInfo(xpFor(data));
+    return "<h3>⭐ Level " + info.level + " — " + esc(info.title) + "</h3>" +
+      "<p>Hello, <b>" + esc(data.name) + "</b>! <b>" + info.xp +
+      " XP</b> earned from runs, finishes, dew, badges, lands, play " +
+      "days and weekly challenges.</p>" + progressBar(info.pct) +
+      '<p class="dwm-muted">' + (info.nextXp - info.xp) +
+      " XP to Level " + (info.level + 1) + ".</p>";
+  }
   function playHtml() {
     var cur = lastState && lastState.st === 1 ? lastState.zone : -1;
     var pct = data.stats.finishes > 0 ? 100
       : (data.bestZone < 0 ? 0 : (data.bestZone + 1) / 6 * 100);
     var ds = dailyState();
-    var h = "<h3>Journey to the Sea</h3>" +
+    var h = xpHtml() + "<h3>Journey to the Sea</h3>" +
       "<p>A little drop woke up far from the sea. Follow the dry " +
       "riverbed north through six lands, sip dew, rest in puddles " +
       "and shade — and do not dry out.</p>" +
@@ -731,6 +993,11 @@
       h += '<div class="dwm-zone' + cls + '"><div class="ic">' + z.icon +
         '</div><div><div class="nm">' + (i + 1) + ". " + esc(z.name) +
         '</div><div class="dwm-muted">' + esc(z.hint) +
+        '<br><span class="dwm-stars" title="Zone mastery">' +
+        masteryStars(i) + "</span> " + (data.zoneVisits[i] || 0) +
+        ((data.zoneVisits[i] || 0) === 1 ? " visit" : " visits") +
+        (data.zoneFirstAt[i] ? " · first " +
+          fmtDate(dateStr(new Date(data.zoneFirstAt[i]))) : "") +
         '</div></div><div class="st">' + state + "</div></div>";
     });
     h += "<h3>How to play</h3><p>🕹️ Move with the joystick or " +
@@ -780,10 +1047,25 @@
     });
     return h + "</div>";
   }
+  function calendarHtml() {
+    var cells = "", t = today();
+    for (var back = 27; back >= 0; back--) {
+      var d = new Date(); d.setDate(d.getDate() - back);
+      var key = dateStr(d);
+      var played = data.stats.playDays.indexOf(key) >= 0;
+      cells += '<i class="' + (played ? "played" : "") +
+        (key === t ? " today" : "") + '" title="' + fmtDate(key) +
+        (played ? " — played" : "") + '">' + d.getDate() + "</i>";
+    }
+    return "<h3>Last 28 days</h3>" +
+      '<p class="dwm-muted">Blue days are days you played; today is ' +
+      'ringed in gold.</p><div class="dwm-cal">' + cells + "</div>";
+  }
   function statsHtml() {
     var s = data.stats;
     var rate = s.runs > 0 ? Math.round(s.finishes / s.runs * 100) + "%"
                            : "—";
+    var lvl = levelInfo(xpFor(data)), form = formGuide();
     var lastDay = s.playDays.length
       ? fmtDate(s.playDays[s.playDays.length - 1]) : "—";
     var cells = [
@@ -797,14 +1079,74 @@
       [SKINS.filter(function (sk) { return sk.test(data); }).length +
        "/" + SKINS.length, "Skins unlocked"],
       [dailyState().streak, "Daily streak"],
+      [lvl.level, "Level · " + lvl.title], [lvl.xp, "Total XP"],
+      [fmtDuration(data.playSeconds), "Play time"],
+      [form ? fmtTime(form.avg) : "—", "Avg finish (last 5)"],
+      [data.weeklyDone, "Weekly challenges done"],
+      [data.bestImprovement ? fmtTime(data.bestImprovement) : "—",
+       "Biggest PB gain"],
     ];
     var h = "<h3>Your journey so far</h3><div class=\"dwm-stats\">";
     cells.forEach(function (c) {
       h += '<div class="dwm-stat"><div class="v">' + esc(c[0]) +
         '</div><div class="k">' + esc(c[1]) + "</div></div>";
     });
-    h += "</div><p class=\"dwm-muted\" style=\"margin-top:12px\">Last " +
+    h += "</div>" + calendarHtml() +
+      "<p class=\"dwm-muted\" style=\"margin-top:12px\">Last " +
       "played: " + lastDay + ". Progress is saved on this device.</p>";
+    return h;
+  }
+  function formHtml() {
+    var f = formGuide();
+    if (!f) return "";
+    var trend = f.count < 2 ? "Finish another journey to see your trend."
+      : f.trend > 0 ? "Trending " + fmtTime(f.trend) +
+          " faster across those finishes. 🚀"
+      : f.trend < 0 ? "Trending " + fmtTime(-f.trend) +
+          " slower — a calm run still counts. 💧"
+      : "Perfectly even pace.";
+    return "<h3>Form guide — last " + f.count +
+      (f.count === 1 ? " finish" : " finishes") + "</h3><p>Average <b>" +
+      fmtTime(f.avg) + "</b> · Best of them <b>" + fmtTime(f.best) +
+      "</b> · Consistency: <b>" + f.consistency + "</b>" +
+      (data.lastPbDelta != null ? " · Last finish vs personal best: <b>" +
+        (data.lastPbDelta <= 0 ? fmtTime(-data.lastPbDelta) + " faster"
+                               : fmtTime(data.lastPbDelta) + " slower") +
+        "</b>" : "") + ".<br>" + trend + "</p>";
+  }
+  function targetHtml() {
+    var h = "<h3>🎯 Target pledge</h3><p>" +
+      (data.targetSec != null
+        ? "Your pledged target: finish in <b>" + fmtClock(data.targetSec) +
+          "</b> or faster. Beaten <b>" + data.targetHits + "x</b> so far."
+        : "Pledge a target time and we will celebrate every finish " +
+          "that beats it.") + "</p>" +
+      '<div class="dwm-presets">' +
+      [390, 345, 300, 255].map(function (sec) {
+        return '<button type="button" data-action="target" data-id="' +
+          sec + '">' + fmtClock(sec) + "</button>";
+      }).join("") +
+      '<button type="button" data-action="target" data-id="-1">' +
+      "Best − 0:10</button>" +
+      '<button type="button" data-action="target" data-id="0">' +
+      "Clear</button></div>";
+    return h;
+  }
+  function journalHtml() {
+    if (!data.history.length) return "";
+    var h = "<h3>Run journal</h3>" +
+      '<p class="dwm-muted">Your last ' + data.history.length +
+      " finished journeys, newest first. Grades reward speed, dew " +
+      "and a clean run (S is best).</p>";
+    data.history.slice().reverse().slice(0, 10).forEach(function (e) {
+      h += '<div class="dwm-row"><span class="dwm-grade">' + e.grade +
+        '</span><div><div class="tm">' + fmtTime(e.sec) + " " +
+        MEDAL_ICON[e.medal] + '</div><div class="dwm-muted">' + e.dew +
+        " dew · " + e.respawns +
+        (e.respawns === 1 ? " respawn" : " respawns") +
+        (e.respawns === 0 ? " · clean ✓" : "") +
+        '</div></div><div class="dt">' + fmtDate(e.date) + "</div></div>";
+    });
     return h;
   }
   function timesHtml() {
@@ -814,7 +1156,7 @@
       " · 🥈 Silver ≤ " + fmtClock(MEDAL_MAX.silver) +
       " · 🥉 Bronze ≤ " + fmtClock(MEDAL_MAX.bronze) + ".</p>";
     if (!data.leaderboard.length)
-      return h + "<p>No finished journeys yet. Reach the sea and " +
+      h += "<p>No finished journeys yet. Reach the sea and " +
         "your time will be recorded here. 🌊</p>";
     data.leaderboard.forEach(function (e, i) {
       h += '<div class="dwm-row' +
@@ -826,7 +1168,17 @@
           : e.medal.charAt(0).toUpperCase() + e.medal.slice(1)) +
         '</div><div class="dt">' + fmtDate(e.date) + "</div></div>";
     });
-    return h;
+    return h + formHtml() + targetHtml() + journalHtml();
+  }
+  function weeklyHtml() {
+    var p = weeklyProgress();
+    return "<h3>🗓️ Weekly challenge — " + esc(p.challenge.key) + "</h3>" +
+      "<p>" + esc(p.challenge.label) +
+      ". Worth <b>+150 XP</b>; a fresh one arrives every Monday. " +
+      "Completed so far: <b>" + data.weeklyDone + "</b>.</p>" +
+      progressBar(p.pct) + '<p class="dwm-muted">' +
+      (p.done ? "✅ Complete this week — lovely work, " + esc(data.name) + "!"
+              : esc(p.text)) + "</p>";
   }
   function dailyHtml() {
     var ds = dailyState(), c = ds.challenge;
@@ -855,7 +1207,7 @@
         "</p>";
     else
       h += "<p>Not attempted yet today. The sea is waiting. 🌊</p>";
-    return h;
+    return h + weeklyHtml();
   }
   function helpHtml() {
     var rows = [
@@ -894,7 +1246,14 @@
     var muted = false;
     try { muted = window.localStorage.getItem("dropWorldMuted") === "1"; }
     catch (e) { /* ignore */ }
-    return "<h3>Settings</h3>" +
+    return "<h3>Your droplet</h3>" +
+      '<p class="dwm-muted">Name your droplet; greetings and ' +
+      "celebrations will use it.</p>" +
+      '<input class="dwm-input" id="dwm-name-input" maxlength="24" ' +
+      'value="' + esc(data.name) + '" aria-label="Droplet name">' +
+      '<button type="button" class="dwm-action" data-action="name-save">' +
+      "💧 Save droplet name</button>" +
+      "<h3>Settings</h3>" +
       "<p>🔊 <b>Sound</b> is controlled by the speaker button on the " +
       "side of the screen, or the <span class=\"dwm-kbd\">M</span> " +
       "key. You can also switch it here:</p>" +
@@ -903,6 +1262,20 @@
              : "🔊 Sound: On — tap to turn off") + "</button>" +
       '<button type="button" class="dwm-action" data-action="tutorial">' +
       "▶ Replay the tutorial</button>" +
+      "<h3>Move your progress</h3>" +
+      '<p class="dwm-muted">Copy this save code to keep a backup or ' +
+      "move progress to another device. Paste a code below to import " +
+      "it (this replaces current progress).</p>" +
+      '<textarea class="dwm-textarea" id="dwm-export" rows="3" ' +
+      'readonly aria-label="Export save code">' + esc(exportCode()) +
+      "</textarea>" +
+      '<button type="button" class="dwm-action" data-action="export-copy">' +
+      "📋 Copy save code</button>" +
+      '<textarea class="dwm-textarea" id="dwm-import" rows="3" ' +
+      'placeholder="Paste a DW1. save code here" ' +
+      'aria-label="Import save code"></textarea>' +
+      '<button type="button" class="dwm-action" data-action="import">' +
+      "⬇️ Import save code</button>" +
       "<h3>Progress</h3>" +
       '<p class="dwm-muted">Achievements, skins, stats, times and ' +
       "your daily streak are saved on this device only.</p>" +
@@ -1050,6 +1423,52 @@
       updateBadge();
       render();
       toast("Progress reset — a fresh little drop", "💧");
+    } else if (action === "target") {
+      var pick = Math.round(num(id));
+      if (pick === 0) {
+        data.targetSec = null; save(); render();
+        toast("Target pledge cleared", "🎯");
+      } else if (pick === -1) {
+        if (data.stats.bestTime == null) {
+          toast("Finish a journey first, then pledge to beat it", "🎯");
+          return;
+        }
+        data.targetSec = Math.max(60, Math.round(data.stats.bestTime - 10));
+        save(); render();
+        toast("Target pledged: " + fmtClock(data.targetSec), "🎯");
+      } else if (pick > 0) {
+        data.targetSec = pick; save(); render();
+        toast("Target pledged: finish in " + fmtClock(pick), "🎯");
+      }
+    } else if (action === "name-save") {
+      var nameInput = document.getElementById("dwm-name-input");
+      var newName = nameInput ? String(nameInput.value || "").trim()
+                                  .slice(0, 24) : "";
+      if (!newName) { toast("Give your droplet a name first", "💧"); return; }
+      data.name = newName; save(); render();
+      toast("Hello, " + newName + "! Name saved.", "💧");
+    } else if (action === "export-copy") {
+      var code = exportCode(), box = document.getElementById("dwm-export");
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(function () {
+            toast("Save code copied", "📋");
+          }, function () { toast("Copy failed — select the code manually", "📋"); });
+        } else if (box) {
+          box.select();
+          document.execCommand("copy");
+          toast("Save code copied", "📋");
+        }
+      } catch (e) {
+        if (box) box.select();
+        toast("Select the code and copy it manually", "📋");
+      }
+    } else if (action === "import") {
+      var importBox = document.getElementById("dwm-import");
+      if (importCode(importBox ? importBox.value : ""))
+        toast("Progress imported — welcome back, " + data.name + "!", "⬇️");
+      else
+        toast("That save code did not work — check it and try again", "⚠️");
     } else if (action === "tut-skip") hideTutorial(true);
     else if (action === "tut-back") {
       ui.tutStep = Math.max(0, ui.tutStep - 1); renderTutorial();
@@ -1172,6 +1591,23 @@
     setTimeout(applySkin, 2000);
     checkAchievements(true); // silent catch-up for stored progress
     checkSkins(true);
+    try { ensureWeekly(); checkWeekly(true); checkLevel(true); }
+    catch (e) { /* weekly/level catch-up is best-effort */ }
+    var playAcc = 0;
+    setInterval(function () {
+      try {
+        if (lastState && lastState.st === 1) {
+          data.playSeconds += 5; playAcc += 5;
+          if (playAcc >= 30) { playAcc = 0; save(); }
+        }
+      } catch (e) { /* playtime tracking is best-effort */ }
+    }, 5000);
+    try {
+      var flushPlaytime = function () {
+        if (playAcc > 0) { playAcc = 0; save(); } };
+      document.addEventListener("visibilitychange", flushPlaytime);
+      window.addEventListener("beforeunload", flushPlaytime);
+    } catch (e) { /* flush hooks are best-effort */ }
     updateBadge();
     var queued = toastQueue; toastQueue = [];
     queued.forEach(function (q) { toast(q[0], q[1]); });
@@ -1200,6 +1636,7 @@
     }
     finishRun(lastState);
     prevSt = 2;
+    if (lastState) prevZone = lastState.zone;
     checkAchievements(false);
     updateBadge();
   });
@@ -1215,6 +1652,11 @@
     close: closePanel,
     checkAchievements: function () { return checkAchievements(false); },
     daily: dailyState,
+    level: function () { return levelInfo(xpFor(data)); },
+    weekly: weeklyProgress,
+    form: formGuide,
+    exportCode: exportCode,
+    importCode: importCode,
     achievements: ACHIEVEMENTS,
     skins: SKINS,
   };

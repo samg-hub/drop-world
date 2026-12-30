@@ -83,6 +83,38 @@ function greeting() {
 
 const fmtTime = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
+// Wave 2: a date-seeded droplet fortune for the intro card — the same
+// fortune all day, a new one tomorrow (distinct from the tips ticker).
+const FORTUNES = [
+  "A puddle you almost skipped holds today's luck.",
+  "The desert wind is secretly rooting for you.",
+  "Someone will ask how you got so fast. Smile mysteriously.",
+  "Shade today, glory at the shoreline.",
+  "Your next respawn is just a scenic detour in disguise.",
+  "The river remembers every drop that believed.",
+  "A secret spot is closer than it looks. Wander a little.",
+  "Dew gathered early makes the hills feel smaller.",
+  "The sea has already saved you a wave.",
+  "Slow through the pines, swift across the sand.",
+  "Today favours brave little jumps.",
+  "Your reflection in the water looks determined.",
+];
+function dailyFortune() {
+  const key = todayKey();
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return FORTUNES[h % FORTUNES.length];
+}
+
+// Wave 2: photo-mode filters, cycled from the photo bar and baked
+// into the captured PNG (CSS for preview, ctx.filter for the file).
+const PHOTO_FILTERS = [
+  { name: "Original", css: "none" },
+  { name: "Vivid", css: "saturate(1.55) contrast(1.12)" },
+  { name: "Golden", css: "sepia(.45) saturate(1.35) hue-rotate(-12deg) brightness(1.05)" },
+  { name: "Mono", css: "grayscale(1) contrast(1.15)" },
+];
+
 function init() {
   if (window.__dwExtras) return;
   window.__dwExtras = true;
@@ -144,6 +176,9 @@ function init() {
   #dwx-card .prog{opacity:.85;font-variant-numeric:tabular-nums}
   #dwx-card .secret{opacity:.95}
   #dwx-card .secret.locked{opacity:.62}
+  #dwx-card .fortune{font-style:italic;opacity:.95}
+  #dwx-photo-bar{flex-wrap:wrap;justify-content:center;max-width:94vw;box-sizing:border-box}
+  #game{transition:filter .3s}
   #dwx-footer{position:fixed;z-index:11;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;
     transform:translateX(-50%);font-size:11px;font-weight:500;color:rgba(255,255,255,.92);
     text-shadow:0 1px 4px rgba(0,40,80,.7);white-space:nowrap;pointer-events:none}
@@ -172,6 +207,7 @@ function init() {
   photoBtn.title = "Photo mode";
 
   const photoBar = el("div", "dwx-photo-bar", "dwx-glass",
+    `<button type="button" id="dwx-filter">🎨 Original</button>` +
     `<button type="button" id="dwx-capture">📸 Capture</button>` +
     `<button type="button" id="dwx-photo-exit">✕ Exit</button>`);
 
@@ -198,8 +234,25 @@ function init() {
   }
 
   // ---- photo mode + screenshot ---------------------------------------------
+  // Wave 2: cycleable photo filters, remembered between visits.
+  let filterIdx = Math.min(PHOTO_FILTERS.length - 1,
+    Math.max(0, loadJSON("dw_extras_filter_v1", 0) | 0));
+  const filterBtn = photoBar.querySelector("#dwx-filter");
+  function applyFilter() {
+    const canvas = document.getElementById("game");
+    if (canvas) canvas.style.filter =
+      document.body.classList.contains("dwx-photo")
+        ? PHOTO_FILTERS[filterIdx].css : "";
+    filterBtn.textContent = "🎨 " + PHOTO_FILTERS[filterIdx].name;
+  }
+  filterBtn.addEventListener("click", () => {
+    filterIdx = (filterIdx + 1) % PHOTO_FILTERS.length;
+    saveJSON("dw_extras_filter_v1", filterIdx);
+    applyFilter();
+  });
   function setPhoto(on) {
     document.body.classList.toggle("dwx-photo", on);
+    applyFilter(); // filter previews in photo mode, clears on exit
     if (on) toast("Photo mode — frame your shot, then tap Capture.", "", 2600);
   }
   photoBtn.addEventListener("click", () => setPhoto(true));
@@ -244,8 +297,51 @@ function init() {
                 if (d[i + 3] > 8 && (d[i] > 8 || d[i + 1] > 8 || d[i + 2] > 8)) { blank = false; break; }
             } catch { /* tainted/unreadable: trust the blob */ }
             URL.revokeObjectURL(img.src);
-            if (blank) toast("That shot came out blank — try Capture again in a moment.");
-            else { downloadBlob(blob); toast("📸 Saved! A little souvenir from the journey."); }
+            if (blank) {
+              toast("That shot came out blank — try Capture again in a moment.");
+              return;
+            }
+            // Wave 2: bake the chosen filter + a caption banner
+            // (zone, run time, date) into the souvenir PNG.
+            try {
+              const W = img.naturalWidth, H = img.naturalHeight;
+              const out = document.createElement("canvas");
+              out.width = W; out.height = H;
+              const octx = out.getContext("2d");
+              octx.filter = PHOTO_FILTERS[filterIdx].css;
+              octx.drawImage(img, 0, 0, W, H);
+              octx.filter = "none";
+              const bh = Math.max(52, Math.round(H * 0.085));
+              const grad = octx.createLinearGradient(0, H - bh, 0, H);
+              grad.addColorStop(0, "rgba(6,32,54,0)");
+              grad.addColorStop(0.35, "rgba(6,32,54,.72)");
+              grad.addColorStop(1, "rgba(6,32,54,.92)");
+              octx.fillStyle = grad;
+              octx.fillRect(0, H - bh, W, bh);
+              const fs = Math.max(15, Math.round(bh * 0.34));
+              octx.font = "800 " + fs + "px system-ui,-apple-system,'Segoe UI',sans-serif";
+              octx.fillStyle = "#ffffff";
+              octx.textBaseline = "middle";
+              octx.fillText("💧 Drop World — Journey to the Sea",
+                Math.round(fs * 0.9), H - bh / 2);
+              const s = window.__dwState || {};
+              const zoneName = (ZONES[s.zone] || {}).name || "";
+              const stamp = [zoneName,
+                typeof s.time === "number" && s.time > 0 ? fmtTime(s.time) : "",
+                todayKey()].filter(Boolean).join(" · ");
+              octx.font = "600 " + Math.round(fs * 0.85) +
+                "px system-ui,-apple-system,'Segoe UI',sans-serif";
+              octx.textAlign = "right";
+              octx.fillText(stamp, W - Math.round(fs * 0.9), H - bh / 2);
+              octx.textAlign = "left";
+              out.toBlob((stamped) => {
+                downloadBlob(stamped || blob);
+                toast("📸 Saved! A little souvenir from the journey.");
+              }, "image/png");
+            } catch {
+              downloadBlob(blob);
+              toast("📸 Saved! A little souvenir from the journey.");
+            }
           };
           img.onerror = () => { downloadBlob(blob); toast("📸 Saved!"); };
           img.src = URL.createObjectURL(blob);
@@ -306,7 +402,9 @@ function init() {
       SECRETS.map((s) => found.has(s.id)
         ? `<div class="row secret"><span class="box">★</span><span>${s.name}</span></div>`
         : `<div class="row secret locked"><span class="box">?</span><span>??? · ${s.zone}</span></div>`
-      ).join("");
+      ).join("") +
+      `<h3>Today's droplet fortune</h3>` +
+      `<div class="fortune">🔮 ${dailyFortune()}</div>`;
   }
   renderCard();
 
@@ -348,6 +446,9 @@ function init() {
 
   // ---- state watching ---------------------------------------------------------
   let prev = null; // last seen {st, zone, resp}
+  // Wave 2 run tracking: respawns at the current zone's start (for
+  // flawless-zone praise) and whether the halfway split was shown.
+  let respAtZoneStart = 0, halfwayShown = false;
   function onState(s) {
     if (!s || typeof s.st !== "number") return;
     document.body.classList.toggle("dwx-intro", s.st === 0);
@@ -360,9 +461,34 @@ function init() {
       if (s.st === 1 && s.zone !== prev.zone && ZONES[s.zone]) {
         const z = ZONES[s.zone];
         toast(`<b>${z.name}</b><span>${z.tip}</span>`, "zone", 4200);
+        // Wave 2: flawless zone — crossed a whole zone, no respawn.
+        if (s.zone > prev.zone && typeof s.resp === "number" &&
+            s.resp === respAtZoneStart && ZONES[prev.zone]) {
+          const cleared = ZONES[prev.zone].name;
+          setTimeout(() => toast(
+            `✨ Flawless! You crossed the ${cleared} without drying out.`),
+            1100);
+        }
+        if (s.zone < prev.zone) halfwayShown = false; // run restarted
+        respAtZoneStart = typeof s.resp === "number" ? s.resp : 0;
       }
       if (typeof s.resp === "number" && s.resp > prev.resp && RESPAWN_CHEERS[s.resp])
         toast(RESPAWN_CHEERS[s.resp]);
+    }
+    if (s.st === 1 && (!prev || prev.st !== 1)) {
+      // Fresh run: reset wave-2 trackers.
+      halfwayShown = false;
+      respAtZoneStart = typeof s.resp === "number" ? s.resp : 0;
+    }
+    // Wave 2: halfway split vs par pace, once per run (Rocky Hills).
+    if (s.st === 1 && !halfwayShown && s.zone >= 3 &&
+        typeof s.time === "number" && s.time > 0) {
+      halfwayShown = true;
+      const diff = Math.round(PAR_S / 2 - s.time);
+      setTimeout(() => toast(diff >= 0
+        ? `⏱ Halfway at ${fmtTime(s.time)} — ${diff}s ahead of par pace. Keep flowing!`
+        : `⏱ Halfway at ${fmtTime(s.time)} — ${-diff}s behind par pace. The sea still believes.`),
+        1600);
     }
 
     if (typeof s.dew === "number" && s.dew > goals.dewBest) {
